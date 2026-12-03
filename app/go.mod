@@ -1,6 +1,6 @@
 module shellkeep
 
-go 1.26.0
+go 1.26.11
 
 require (
 	github.com/pkg/sftp v1.13.13

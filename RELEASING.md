@@ -52,6 +52,14 @@ The committed `config.yml` version is only a development placeholder.
 5. `app/build/appicon.png` + `app/build/appicon.svg`, then `wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns -windowsfilename build/windows/icon.ico`
 6. Then run `wails3 task common:update:build-assets` in `app/` and rebuild.
 
+## Go toolchain and vulnerability scans
+
+Both workflows install `go-version: "1.26"` with `check-latest: true`, i.e. always the newest 1.26 patch, and `app/go.mod`
+requires `go 1.26.11` or newer. Do not pin an old patch: the Go standard library ships security fixes in patch releases and
+every release binary embeds it. CI runs `govulncheck` on the app packages (`. ./internal/...`); a failure there almost always
+means "update Go", so first check the `Found in: …@go1.26.x` lines. When a new minor Go version appears, bump the `1.26` in both
+workflows and `go` in `go.mod` together.
+
 ## Recommended repository settings
 
 * Protect `main` (require the **CI** workflow to pass) and protect the `v*` tag pattern so only maintainers can create release tags.
