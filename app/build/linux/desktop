@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Shellkeep
+Comment=Secure SSH and SFTP client
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/Shellkeep %u
+Terminal=false
+Type=Application
+Icon=Shellkeep
+Categories=Utility;
+StartupWMClass=Shellkeep
+
+ 

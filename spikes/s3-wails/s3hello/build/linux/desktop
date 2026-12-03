@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A s3hello application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/s3hello %u
+Terminal=false
+Type=Application
+Icon=s3hello
+Categories=Utility;
+StartupWMClass=s3hello
+
+ 

@@ -1,0 +1,28 @@
+# internal working notes: not part of the repository
+CLAUDE.md
+Docs/
+
+# build output
+dist/
+app/bin/
+app/frontend/dist/
+frontend/dist/
+*.syso
+# dependencies
+node_modules/
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
+# local vaults and exports must never be committed
+*.shellkeep
+*.shellkeep.bak
+*.shellkeep-export
+# Wails generated bindings / caches
+app/frontend/bindings/
+# spike scratch: generated keys and binaries
+spikes/**/keys/
+spikes/**/bin/
+spikes/**/node_modules/
+spikes/s3-wails/**/dist/
