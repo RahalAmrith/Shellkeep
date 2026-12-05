@@ -47,6 +47,7 @@ func main() {
 			application.NewService(fw),
 			application.NewService(&GroupService{St: st}),
 			application.NewService(&HistoryService{St: st}),
+			application.NewService(NewUpdateService()),
 		},
 		Assets:     application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},

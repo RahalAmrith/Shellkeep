@@ -183,3 +183,6 @@ body{-webkit-user-select:none;user-select:none}input,textarea,.xterm,.xterm *,.e
 
 .brand{gap:10px}.lockicon{background:none!important;width:auto!important;height:auto!important;display:flex!important;justify-content:center;margin:0 auto;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))}
 .brand svg{flex:none;filter:none}
+
+.updbar{display:flex;align-items:center;gap:12px;padding:7px 14px;background:var(--accent-soft);border-bottom:1px solid var(--border);font-size:13px}
+.updbar .btn{height:28px;padding:0 11px;font-size:12.5px}.updbar .iconbtn{margin-left:auto}

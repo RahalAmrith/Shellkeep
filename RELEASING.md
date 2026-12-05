@@ -73,3 +73,8 @@ signed `.app` (version stamped), `.zip` and `.dmg`; the Windows amd64/arm64 bina
 run end to end in an Ubuntu 24.04 container and produced `.AppImage`, `.deb` and `.rpm` (the `.deb` metadata was inspected). **Not verified (cannot be run outside GitHub):** the workflows themselves on
 GitHub runners, the NSIS installer step, Windows/macOS-Intel/ARM runner behaviour, notarization, and the `gh release` step.
 Do a first dry run with a pre-release tag (e.g. `v0.1.0-rc.1`) and delete it afterwards if anything needs fixing.
+
+## Update check and website
+
+- **Update check.** The app reads its own version from `app/version.txt` (stamped from the tag by `set-version.mjs`) and asks `api.github.com/repos/RahalAmrith/shellkeep/releases/latest` once a day. Drafts and pre-releases are ignored, so testers on a `-rc` build see updates only once a stable release exists. It only opens the release page; it never downloads or installs. If the repository is renamed, change `releaseRepo` in `app/update.go`.
+- **Website.** `site/` is plain HTML deployed by `.github/workflows/pages.yml` on every push to `main` that touches it. One-time setup: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**. The download buttons read the latest release from the GitHub API, so the site needs no change per release. Asset names must keep the `Shellkeep-<version>-<platform>-<arch>…` pattern that `package.sh` produces.

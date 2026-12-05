@@ -14,6 +14,7 @@ export type ConnRecord = { id: number; hostId: string; hostLabel: string; kind: 
 export type CmdRecord = { id: number; hostId: string; cmd: string; count: number; lastUsed: number };
 export type VaultStatus = { unlocked: boolean; path: string; exists: boolean; defaultPath: string; autoLockMin: number; saveError: string };
 export type TransferResult = { counts: Record<string, number>; skipped?: Record<string, number> };
+export type UpdateInfo = { current: string; latest: string; available: boolean; notes: string; url: string; published: string };
 export type KnownHost = { hostPort: string; keyType: string; fp: string; firstSeen: number };
 
 const call = <T,>(m: string, ...a: unknown[]) => Call.ByName("main." + m, ...a) as unknown as Promise<T>;
@@ -58,6 +59,9 @@ export const api = {
   exportVault: (o: { path: string; password: string; includeCredentials: boolean; includeKnownHosts: boolean }) => call<TransferResult>("VaultService.Export", o),
   importVault: (path: string, pw: string, overwrite: boolean) => call<TransferResult>("VaultService.Import", path, pw, overwrite),
   exportName: () => call<string>("VaultService.SuggestExportName"),
+  appVersion: () => call<string>("UpdateService.Version"),
+  checkUpdate: () => call<UpdateInfo>("UpdateService.Check"),
+  openRelease: (url: string) => call<void>("UpdateService.OpenReleasePage", url),
   azStatus: () => call<AzStatus>("AzureService.Status"),
   azLogin: () => call<void>("AzureService.Login"),
   azInstallExt: () => call<void>("AzureService.InstallSSHExtension"),

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Server, KeyRound, Network, Code2, FolderOpen, ShieldCheck, History, Search, Plus, X, ChevronsLeft, Sun, Moon, Cloud, Monitor, Laptop, Cpu, Terminal as TermIcon, Trash2, Pencil, RefreshCw, CheckCircle2, AlertTriangle, Settings as SettingsIcon, MoreHorizontal, Copy, Lock, Columns2, Rows2, SquareTerminal as Terminal2, Folder, ChevronRight, FolderPlus } from "lucide-react";
+import { Server, KeyRound, Network, Code2, FolderOpen, ShieldCheck, History, Search, Plus, X, ChevronsLeft, Sun, Moon, Cloud, Monitor, Laptop, Cpu, Terminal as TermIcon, Trash2, Pencil, RefreshCw, CheckCircle2, AlertTriangle, Settings as SettingsIcon, MoreHorizontal, Copy, Lock, Columns2, Rows2, SquareTerminal as Terminal2, Folder, ChevronRight, FolderPlus, Download } from "lucide-react";
 import { api, errMsg, type Host, type AzStatus, type KnownHost, type Group } from "./api";
 import { COLORS } from "./consts";
 import { pathOf, pathName, descendants, hostsIn, effectiveGroupJump } from "./groupUtil";
 import { TermTab, newPaneId, newTermTabState, leaves, mergeTrees, type TermTabState } from "./TermTab";
 import { createSession, disposeSession, getSession } from "./sessions";
-import { getSettings } from "./prefs";
+import { getSettings, setSettings, useSettings } from "./prefs";
+import { useUpdate, checkForUpdate, loadVersion, pendingUpdate } from "./update";
 import { schemeFor } from "./Terminal";
 import { SnippetsPage } from "./Snippets";
 import { ForwardsPage } from "./Forwards";
@@ -145,6 +146,8 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
   const [editing, setEditing] = useState<Host | null | undefined>(undefined); const [newInGroup, setNewInGroup] = useState<string | undefined>(undefined);
   const [groups, setGroups] = useState<Group[]>([]); const [editGroup, setEditGroup] = useState<Group | null | undefined>(undefined); const [newGroupParent, setNewGroupParent] = useState<string | undefined>(undefined);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { loadVersion(); const t = setTimeout(() => checkForUpdate(), 4000); return () => clearTimeout(t); }, []);
+  const upd = pendingUpdate(useUpdate(), useSettings().skippedVersion);
   const reload = useCallback(() => Promise.all([api.hosts(), api.groups()]).then(([h, g]) => { setHosts(h); setGroups(g); setLoaded(true); }).catch((e) => setLoadErr(errMsg(e))), []);
   const refreshAz = useCallback(() => { setAz(null); api.azStatus().then(setAz).catch(() => {}); }, []);
   useEffect(() => { reload(); refreshAz(); }, [unlockTick]);
@@ -201,6 +204,9 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
           {t.kind !== "vault" && <span className="x" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); close(t.id); }}><X size={12} /></span>}</div>)}
         <button className="iconbtn" title="New host" onClick={() => { setNewInGroup(undefined); setEditing(null); }}><Plus size={16} /></button>
       </div>
+      {upd && <div className="updbar"><Download size={14} /><span>Shellkeep <b>{upd.latest}</b> is available <span style={{ opacity: .7 }}>(you have {upd.current})</span></span>
+        <button className="btn primary" onClick={() => api.openRelease(upd.url).catch(() => {})}>View release</button>
+        <button className="btn" onClick={() => setSettings({ skippedVersion: upd.latest })}>Skip this version</button></div>}
       <div className="content">
         {loadErr && <div className="errbox" style={{ margin: 20 }}>Backend error: {loadErr}</div>}
         {/* keep session tabs mounted so connections survive tab switches */}

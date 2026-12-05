@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
-export type Settings = { scheme: string; fontSize: number; autocomplete: boolean };
+export type Settings = { scheme: string; fontSize: number; autocomplete: boolean; checkUpdates: boolean; skippedVersion: string; lastUpdateCheck: number };
 const KEY = "shellkeep.settings.v1";
-const defaults: Settings = { scheme: "auto", fontSize: 13, autocomplete: true };
+const defaults: Settings = { scheme: "auto", fontSize: 13, autocomplete: true, checkUpdates: true, skippedVersion: "", lastUpdateCheck: 0 };
 let cur: Settings = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return defaults; } })();
 const subs = new Set<() => void>();
 export const getSettings = () => cur;

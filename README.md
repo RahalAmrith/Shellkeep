@@ -73,6 +73,7 @@ The vault lives in one encrypted file. While it is unlocked, a private in-memory
 | 📁 **SFTP** | Two panes (local / remote), upload and download files and folders, drag between panes (dropping files from Finder or Explorer is wired up but not yet tested), rename, delete. Transfers **never overwrite** — a clash becomes `name (2)` |
 | 🔀 **Port forwarding** | Local, remote and dynamic (SOCKS5) rules with live byte counters |
 | 🕘 **History** | Every connection with its duration or failure reason, plus searchable command history |
+| 🔔 **Update check** | Tells you when a new release is out and links to it. Never installs anything by itself, sends nothing about you, and can be turned off in Settings |
 | 📤 **Export / import** | Share hosts, groups, snippets and forwards in an encrypted bundle — credentials only if you tick the box |
 
 <details>

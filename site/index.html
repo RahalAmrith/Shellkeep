@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shellkeep: SSH and SFTP client with an encrypted vault</title>
+<meta name="description" content="Shellkeep is a desktop SSH and SFTP client with an encrypted vault, jump-host chains, split terminals, snippets, port forwarding and optional Azure Linux VM sign-in. Free and open source for macOS, Windows and Linux.">
+<meta name="theme-color" content="#12141c">
+<meta property="og:title" content="Shellkeep: your SSH hosts, locked in a keep">
+<meta property="og:description" content="Encrypted vault, jump-host chains, split terminals, SFTP, snippets and port forwarding.">
+<meta property="og:image" content="https://rahalamrith.github.io/shellkeep/favicon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+:root{--bg:#12141c;--surface:#1a1d29;--surface2:#222637;--border:#2c3148;--text:#eef0f8;--muted:#9aa1bd;--accent:#5b8cff;--accent2:#8a5cff;--ok:#3ecf8e;--r:14px}
+@media (prefers-color-scheme:light){:root{--bg:#f6f7fb;--surface:#fff;--surface2:#eef0f8;--border:#dfe2ee;--text:#1a1d2b;--muted:#59607c;--accent:#3d6df2}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{position:sticky;top:0;z-index:10;backdrop-filter:blur(12px);background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid var(--border)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:58px}
+nav .brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--text)}nav .brand img{width:28px;height:28px}
+nav .links{margin-left:auto;display:flex;gap:20px;font-size:14.5px}nav .links a{color:var(--muted)}nav .links a:hover{color:var(--text);text-decoration:none}
+.btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 22px;border-radius:11px;font-weight:600;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.btn:hover{text-decoration:none;filter:brightness(1.07)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;color:#fff;box-shadow:0 10px 30px rgba(91,140,255,.35)}
+.hero{padding:76px 0 40px;text-align:center}
+.hero img.logo{width:104px;height:104px;filter:drop-shadow(0 14px 30px rgba(91,140,255,.4))}
+h1{font-size:clamp(36px,6vw,58px);line-height:1.08;margin:22px 0 14px;letter-spacing:-.02em}
+h1 span{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{max-width:680px;margin:0 auto 28px;color:var(--muted);font-size:18.5px}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.small{color:var(--muted);font-size:13.5px;margin-top:14px}
+.term{max-width:820px;margin:48px auto 0;border-radius:var(--r);overflow:hidden;border:1px solid var(--border);background:#0d0f16;box-shadow:0 30px 80px rgba(0,0,0,.45);text-align:left}
+.term .bar{display:flex;align-items:center;gap:7px;padding:10px 14px;background:#1a1d29;border-bottom:1px solid #2c3148}
+.term .bar i{width:11px;height:11px;border-radius:50%;background:#ef5b6b}.term .bar i:nth-child(2){background:#f5a524}.term .bar i:nth-child(3){background:#3ecf8e}
+.term .bar b{margin-left:10px;color:#9aa1bd;font:500 12.5px/1 ui-monospace,Menlo,monospace}
+.term pre{margin:0;padding:18px 20px;color:#d7dbee;font:13.5px/1.7 ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-x:auto}
+.g{color:#3ecf8e}.b{color:#6f9bff}.y{color:#f5a524}.m{color:#7c84a3}
+section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 34px;max-width:640px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px}
+.card .ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 24%,transparent),color-mix(in srgb,var(--accent2) 24%,transparent));margin-bottom:12px}
+.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--muted);font-size:14.5px}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.dl .card h3{display:flex;align-items:center;justify-content:space-between}
+.dl .card.rec{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.dl .files{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.dl .files a{display:flex;justify-content:space-between;padding:9px 12px;border-radius:9px;background:var(--surface2);color:var(--text);font-size:14px}
+.dl .files a small{color:var(--muted)}
+.tag{font-size:11.5px;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--muted);font-weight:600}
+.note{margin-top:22px;padding:14px 18px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:14px}
+code{font:13px ui-monospace,Menlo,monospace;background:var(--surface2);padding:2px 6px;border-radius:6px}
+.faq details{border-bottom:1px solid var(--border);padding:15px 0}.faq summary{cursor:pointer;font-weight:600}.faq p{color:var(--muted);margin:8px 0 0}
+footer{border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}footer .r{margin-left:auto}
+@media (max-width:640px){nav .links a:not(.keep){display:none}}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><a class="brand" href="#"><img src="logo.svg" alt="">Shellkeep</a>
+<div class="links"><a href="#features">Features</a><a href="#vault">Vault</a><a href="#download" class="keep">Download</a><a href="https://github.com/RahalAmrith/shellkeep">GitHub</a></div></div></nav>
+
+<header class="hero"><div class="wrap">
+<img class="logo" src="logo.svg" alt="Shellkeep logo">
+<h1>Your SSH hosts,<br><span>locked in a keep.</span></h1>
+<p class="lead">A desktop SSH and SFTP client with an encrypted vault, jump-host chains, split terminals, snippets and port forwarding. Free, open source, and your data stays in a file you own.</p>
+<div class="cta"><a class="btn primary" id="hero-dl" href="#download">Download</a><a class="btn" href="https://github.com/RahalAmrith/shellkeep">View on GitHub</a></div>
+<div class="small" id="hero-note">macOS · Windows · Linux</div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><b>prod-web-01 · via bastion-eu → bastion-core</b></div>
+<pre><span class="m"># one click, three hops, every host key verified</span>
+<span class="g">deploy@prod-web-01</span>:<span class="b">~/app</span>$ systemctl status api
+<span class="g">●</span> api.service - API
+     Active: <span class="g">active (running)</span> since Mon 09:14
+<span class="g">deploy@prod-web-01</span>:<span class="b">~/app</span>$ tail -f logs/app.log<span class="m">█</span></pre></div>
+</div></header>
+
+<section id="features"><div class="wrap">
+<h2>Everything you reach for, nothing you don't</h2>
+<p class="sub">Built for people who live in terminals and sit behind bastions.</p>
+<div class="grid">
+<div class="card"><div class="ic">🔐</div><h3>Encrypted vault</h3><p>One password-protected file (Argon2id + XChaCha20-Poly1305). Asks on every start, locks when you step away, copies to another machine as a single file.</p></div>
+<div class="card"><div class="ic">🪜</div><h3>Jump-host chains</h3><p>Any number of hops with a different sign-in for each. Set a chain on a group and every host and subgroup inherits it.</p></div>
+<div class="card"><div class="ic">🖥</div><h3>Split terminals</h3><p>Split with any host, drag a tab onto another to merge, broadcast typing to every pane. Ten colour schemes.</p></div>
+<div class="card"><div class="ic">📁</div><h3>SFTP</h3><p>Two panes, folders, drag and drop. Transfers never overwrite: a clash becomes <code>name (2)</code>.</p></div>
+<div class="card"><div class="ic">📜</div><h3>Snippets &amp; suggestions</h3><p>Run saved commands in the active pane, with variables and a confirmation for risky ones. Suggestions come from your encrypted history.</p></div>
+<div class="card"><div class="ic">🔀</div><h3>Port forwarding</h3><p>Local, remote and SOCKS5 rules with live byte counters, all through your jump chain.</p></div>
+<div class="card"><div class="ic">☁️</div><h3>Azure Linux VMs</h3><p>Optional passwordless sign-in through your own Azure CLI. No app registration, and Shellkeep never stores a token.</p></div>
+<div class="card"><div class="ic">🛡</div><h3>Strict host keys</h3><p>First connection asks you to trust; a changed key blocks the connection. There is no “accept all” switch.</p></div>
+<div class="card"><div class="ic">📤</div><h3>Share safely</h3><p>Export hosts, groups and snippets to an encrypted bundle, with or without saved passwords.</p></div>
+</div></div></section>
+
+<section id="vault" style="background:var(--surface);border-block:1px solid var(--border)"><div class="wrap">
+<h2>Your data, one file</h2>
+<p class="sub">No account, no cloud, no telemetry. While unlocked, a private in-memory database holds your hosts and every change is re-encrypted to the file. Locking wipes the keys from memory.</p>
+<div class="grid">
+<div class="card"><h3>No account needed</h3><p>Create a <code>.shellkeep</code> vault wherever you like and back it up like any file.</p></div>
+<div class="card"><h3>No plain text on disk</h3><p>Passwords, keys, history and snippets are encrypted. The frontend never sees a secret.</p></div>
+<div class="card"><h3>Update checks only</h3><p>The one network call Shellkeep makes by itself asks GitHub for the latest version. It sends nothing about you, and you can turn it off.</p></div>
+</div></div></section>
+
+<section id="download"><div class="wrap">
+<h2>Download Shellkeep <span class="tag" id="ver">latest</span></h2>
+<p class="sub">Pick your system. Every release includes <code>SHA256SUMS.txt</code> to verify the download.</p>
+<div class="dl" id="dl">
+<div class="card" data-os="mac"><h3>macOS <span class="tag">Apple silicon · Intel</span></h3><div class="files" data-files></div></div>
+<div class="card" data-os="win"><h3>Windows <span class="tag">x64 · arm64</span></h3><div class="files" data-files></div></div>
+<div class="card" data-os="linux"><h3>Linux <span class="tag">x64 · arm64</span></h3><div class="files" data-files></div></div>
+</div>
+<div class="note"><b>Early release.</b> Builds are developed and tested on macOS. Windows and Linux builds come from CI and have not been run on real machines yet. Downloads are not code-signed, so macOS asks you to right-click → Open the first time and Windows SmartScreen may show a warning. See the <a href="https://github.com/RahalAmrith/shellkeep#install-a-release">install notes</a>.</div>
+</div></section>
+
+<section class="faq"><div class="wrap">
+<h2>Questions</h2><div style="height:14px"></div>
+<details><summary>Is it free?</summary><p>Yes. Shellkeep is open source and has no accounts, subscriptions or tracking.</p></details>
+<details><summary>What if I forget the vault password?</summary><p>It cannot be recovered. That is what makes the vault safe. Keep a copy of the file and a record of the password.</p></details>
+<details><summary>Does it update itself?</summary><p>It tells you when a new version is out and links to the release page. It never installs anything on its own.</p></details>
+<details><summary>Do I need Azure to use it?</summary><p>No. Azure sign-in is one optional method next to passwords, keys and ssh-agent.</p></details>
+</div></section>
+
+<footer><div class="wrap"><span>© 2026 Shellkeep</span><a href="https://github.com/RahalAmrith/shellkeep">Source</a><a href="https://github.com/RahalAmrith/shellkeep/releases">All releases</a><a href="https://github.com/RahalAmrith/shellkeep/issues">Report an issue</a><span class="r">Made by <a href="https://github.com/RahalAmrith">@RahalAmrith</a></span></div></footer>
+
+<script>
+(function(){
+  var REPO="RahalAmrith/shellkeep", REL="https://github.com/"+REPO+"/releases/latest";
+  var ua=navigator.userAgent, os=/Windows/.test(ua)?"win":/Mac/.test(ua)&&!/iPhone|iPad/.test(ua)?"mac":/Linux|X11/.test(ua)&&!/Android/.test(ua)?"linux":"";
+  var names={mac:"macOS",win:"Windows",linux:"Linux"};
+  // asset names look like Shellkeep-1.2.3-<platform>-<arch>[-setup|-portable].<ext>
+  function classify(n){
+    var arch=/arm64/.test(n)?"arm64":"x64", m;
+    if(/macos-/.test(n)&&/\.dmg$/.test(n)) return ["mac",0,(arch==="arm64"?"Apple silicon":"Intel")+" (.dmg)"];
+    if(/windows-/.test(n)&&/-setup\.exe$/.test(n)) return ["win",0,"Installer, "+arch+" (.exe)"];
+    if(/windows-/.test(n)&&/-portable\.exe$/.test(n)) return ["win",1,"Portable, "+arch+" (.exe)"];
+    if(/linux-/.test(n)&&(m=n.match(/\.(AppImage|deb|rpm)$/))) return ["linux",{AppImage:0,deb:1,rpm:2}[m[1]],({AppImage:"AppImage",deb:"Debian / Ubuntu (.deb)",rpm:"Fedora / RHEL (.rpm)"})[m[1]]+", "+arch];
+    return null;
+  }
+  function size(b){ return b>1e6?(b/1e6).toFixed(1)+" MB":Math.round(b/1e3)+" KB"; }
+  function esc(t){ return t.replace(/[&<>"]/g,function(c){return "&#"+c.charCodeAt(0)+";";}); }
+  function fill(html){
+    Object.keys(html).forEach(function(k){
+      document.querySelector('[data-os="'+k+'"] [data-files]').innerHTML=html[k]||'<a href="'+REL+'">All files <small>GitHub</small></a>';
+    });
+  }
+  if(os) document.getElementById("hero-dl").textContent="Download for "+names[os];
+  fetch("https://api.github.com/repos/"+REPO+"/releases/latest",{headers:{Accept:"application/vnd.github+json"}})
+   .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+   .then(function(rel){
+     document.getElementById("ver").textContent=rel.tag_name;
+     var by={mac:[],win:[],linux:[]};
+     (rel.assets||[]).forEach(function(a){ var c=classify(a.name); if(c) by[c[0]].push([c[1],c[2],a]); });
+     var html={};
+     Object.keys(by).forEach(function(k){
+       by[k].sort(function(x,y){return x[0]-y[0]||(x[1]<y[1]?-1:1);});
+       html[k]=by[k].map(function(e){ return '<a href="'+esc(e[2].browser_download_url)+'">'+esc(e[1])+' <small>'+size(e[2].size)+'</small></a>'; }).join("");
+     });
+     fill(html);
+     if(os){ document.querySelector('[data-os="'+os+'"]').classList.add("rec"); document.getElementById("hero-note").textContent=rel.tag_name+" · "+names[os]; }
+   }).catch(function(){ fill({mac:"",win:"",linux:""}); });
+})();
+</script>
+</body>
+</html>
