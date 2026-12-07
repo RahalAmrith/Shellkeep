@@ -1,4 +1,4 @@
-import { useSettings, setSettings } from "./prefs";
+import { useSettings, setSettings, isMac } from "./prefs";
 import { SCHEMES, SCHEME_IDS } from "./themes";
 import { schemeFor } from "./Terminal";
 import { VaultSettings } from "./VaultSettings";
@@ -36,6 +36,15 @@ export function SettingsPage({ theme, onLock, refreshVault, onImported }: { them
     <div className="cc" style={{ width: "auto", maxWidth: 560 }}>
       <div className="field"><label>Font size: {s.fontSize}px</label><input type="range" min={10} max={22} value={s.fontSize} onChange={(e) => setSettings({ fontSize: parseInt(e.target.value) })} style={{ width: "100%" }} /></div>
       <label className="switch"><input type="checkbox" checked={s.autocomplete} onChange={(e) => setSettings({ autocomplete: e.target.checked })} /> Suggest commands from history while typing (→ accepts)</label>
+    </div>
+    <h3 className="sec" style={{ marginTop: 10 }}>Copy &amp; paste</h3>
+    <div className="cc" style={{ width: "auto", maxWidth: 560 }}>
+      {isMac ? <div style={{ color: "var(--muted)" }}>On macOS, ⌘C copies and ⌘V pastes. Ctrl+C still interrupts the running process.</div> : <>
+        <label className="switch" style={{ display: "flex", gap: 8, alignItems: "flex-start" }}><input type="radio" name="copyMode" checked={s.copyMode === "ctrlshift"} onChange={() => setSettings({ copyMode: "ctrlshift" })} />
+          <span><b>Ctrl+Shift+C / Ctrl+Shift+V</b><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>Copy the selection and paste with keyboard shortcuts.</span></span></label>
+        <label className="switch" style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 10 }}><input type="radio" name="copyMode" checked={s.copyMode === "select"} onChange={() => setSettings({ copyMode: "select" })} />
+          <span><b>Select to copy, right-click to paste</b><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>Selecting text copies it automatically; right-click pastes the clipboard.</span></span></label>
+        <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 10 }}>Ctrl+C always sends an interrupt to the running process.</div></>}
     </div>
     <h3 className="sec" style={{ marginTop: 10 }}>Updates</h3>
     <UpdatesCard />

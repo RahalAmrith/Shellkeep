@@ -23,6 +23,7 @@ export const api = {
   save: (h: HostInput) => call<Host>("HostService.Save", h),
   remove: (id: string) => call<void>("HostService.Delete", id),
   duplicate: (id: string) => call<Host>("HostService.Duplicate", id),
+  importSSHConfig: (path: string) => call<{ imported: number; skipped: string[]; notes: string[] }>("HostService.ImportSSHConfig", path),
   known: () => call<KnownHost[]>("HostService.KnownHosts"),
   forget: (hp: string, kt: string) => call<void>("HostService.ForgetKnownHost", hp, kt),
   info: () => call<{ dataDir: string; masterKeyInFile: boolean; home: string }>("HostService.Info"),

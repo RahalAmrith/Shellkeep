@@ -3,6 +3,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { TermConn, api, type Host, type Hop, type Prompt } from "./api";
 import { LineTracker } from "./lineTracker";
+import { getSettings, isMac } from "./prefs";
 
 // A TermSession owns the xterm instance + SSH stream for one pane. It lives in a module-level
 // registry, NOT in a React component, so panes can be moved between tabs/splits (re-parenting the
@@ -30,7 +31,24 @@ export class TermSession {
       record: (cmd) => { api.recordCommand(this.host.id, cmd).then(() => this.patch({ histErr: "" })).catch((e) => this.patch({ histErr: String(e?.message ?? e) })); },
       changed: () => { this.line = { buf: this.tracker.buf, valid: this.tracker.valid }; this.lineHook?.(); },
     });
-    this.term.attachCustomKeyEventHandler((ev) => (this.keyHook ? this.keyHook(ev) : true));
+    this.term.attachCustomKeyEventHandler((ev) => {
+      // Windows/Linux, "ctrlshift" mode: Ctrl+Shift+C / Ctrl+Shift+V (plain Ctrl+C stays SIGINT). macOS uses Cmd+C/V natively.
+      if (!isMac && getSettings().copyMode === "ctrlshift" && ev.ctrlKey && ev.shiftKey && !ev.altKey && !ev.metaKey) {
+        const k = ev.key.toLowerCase();
+        if (k === "c" || k === "v") {
+          ev.preventDefault();
+          if (ev.type === "keydown") { if (k === "c") this.copySelection(); else this.pasteClipboard(); }
+          return false;
+        }
+      }
+      return this.keyHook ? this.keyHook(ev) : true;
+    });
+    // "select" mode: finishing a selection copies it; right-click pastes.
+    this.el.addEventListener("mouseup", () => { if (!isMac && getSettings().copyMode === "select") this.copySelection(); });
+    this.el.addEventListener("contextmenu", (ev) => {
+      if (isMac || getSettings().copyMode !== "select") return;
+      ev.preventDefault(); this.pasteClipboard();
+    });
     this.term.onData((x) => { this.tracker.feed(x); if (this.inputHook) this.inputHook(this.id, x); else this.conn?.input(x); });
     this.connect();
   }
@@ -57,6 +75,8 @@ export class TermSession {
   }
   reply(accept: boolean, value: string) { const p = this.state.prompt; if (p) this.conn?.reply({ id: p.id, accept, value }); this.patch({ prompt: null }); }
   input(s: string) { this.conn?.input(s); }
+  copySelection() { const t = this.term.getSelection(); if (t) navigator.clipboard.writeText(t).catch(() => {}); }
+  pasteClipboard() { navigator.clipboard.readText().then((t) => { if (t) this.term.paste(t); }).catch(() => {}); }
 
   // Mount into a container (re-parenting if it was mounted elsewhere).
   attach(parent: HTMLElement) {

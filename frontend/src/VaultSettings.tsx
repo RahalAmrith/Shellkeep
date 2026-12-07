@@ -7,7 +7,7 @@ const AUTOLOCK = [[0, "Never"], [1, "1 minute"], [5, "5 minutes"], [15, "15 minu
 const summary = (r: TransferResult) => Object.entries(r.counts).map(([k, v]) => `${v} ${k.replace("_", " ")}`).join(" · ") + (r.skipped && Object.keys(r.skipped).length ? ` — skipped (already present): ${Object.entries(r.skipped).map(([k, v]) => `${v} ${k}`).join(", ")}` : "");
 
 export function VaultSettings({ onLock, refresh }: { onLock: () => void; refresh: () => void }) {
-  const [st, setSt] = useState<VaultStatus | null>(null); const [dlg, setDlg] = useState<null | "pw" | "export" | "import">(null);
+  const [st, setSt] = useState<VaultStatus | null>(null); const [dlg, setDlg] = useState<null | "pw" | "export" | "import" | "sshcfg">(null);
   const load = () => api.vaultStatus().then(setSt); useEffect(() => { load(); }, []);
   return (<><h3 className="sec" style={{ marginTop: 10 }}>Vault &amp; security</h3>
     <div className="cc" style={{ width: "auto", maxWidth: 640 }}>
@@ -19,12 +19,14 @@ export function VaultSettings({ onLock, refresh }: { onLock: () => void; refresh
         <button className="btn" onClick={onLock}><Lock size={14} /> Lock now</button>
         <button className="btn" onClick={() => setDlg("pw")}><KeyRound size={14} /> Change password</button>
         <button className="btn" onClick={() => setDlg("export")}><Download size={14} /> Export…</button>
-        <button className="btn" onClick={() => setDlg("import")}><Upload size={14} /> Import…</button></div>
+        <button className="btn" onClick={() => setDlg("import")}><Upload size={14} /> Import…</button>
+        <button className="btn" onClick={() => setDlg("sshcfg")}><Upload size={14} /> Import SSH config…</button></div>
       <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 12, lineHeight: 1.5 }}>The vault file is encrypted with your password. To use it on another computer, copy the file and open it from the lock screen. To share hosts with someone else, use Export (optionally without saved passwords).</div>
     </div>
     {dlg === "pw" && <ChangePw close={() => setDlg(null)} />}
     {dlg === "export" && <ExportDlg close={() => setDlg(null)} />}
     {dlg === "import" && <ImportDlg close={() => setDlg(null)} />}
+    {dlg === "sshcfg" && <SshConfigDlg close={() => { setDlg(null); refresh(); }} />}
   </>);
 }
 
@@ -73,6 +75,21 @@ function ImportDlg({ close }: { close: () => void }) {
       <div className="field"><label>File password</label><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} /></div>
       <label className="switch" style={{ display: "flex", margin: "4px 0" }}><input type="checkbox" checked={over} onChange={(e) => setOver(e.target.checked)} /> Overwrite items that already exist here (otherwise they are kept)</label>
       <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 6 }}>Items are matched by their unique id, so importing the same file twice is safe.</div>
+      {err && <div className="errbox">{err}</div>}</>}
+  </Modal>);
+}
+
+function SshConfigDlg({ close }: { close: () => void }) {
+  const [path, setPath] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ imported: number; skipped: string[]; notes: string[] } | null>(null);
+  const pick = async () => { try { const p = await api.pickOpen("Choose an SSH config file (e.g. ~/.ssh/config)"); if (p) setPath(p); } catch (e) { setErr(errMsg(e)); } };
+  const go = async () => { setErr(""); if (!path) return setErr("Choose a file first."); setBusy(true); try { setRes(await api.importSSHConfig(path)); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
+  return (<Modal wide title="Import from SSH config" ok={res ? close : go} okLabel={res ? "Done" : busy ? "Importing…" : "Import"} cancel={close}>
+    {res ? <><div style={{ color: "var(--ok)" }}>Imported {res.imported} host{res.imported === 1 ? "" : "s"}{res.skipped.length ? ` — ${res.skipped.length} already existed and were kept` : ""}.</div>
+      {res.notes.length > 0 && <div className="errbox" style={{ marginTop: 10 }}><b>Not converted:</b><ul style={{ margin: "6px 0 0 18px", padding: 0 }}>{res.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
+      <div style={{ color: "var(--muted)", marginTop: 8, fontSize: 12.5 }}>Hosts that use a key file keep only its path; passwords are asked on first connect.</div></> : <>
+      <div className="field"><label>File</label><div style={{ display: "flex", gap: 8 }}><input className="input" readOnly value={path} placeholder="Choose ~/.ssh/config (or output of `termius export-ssh-config`)…" /><button className="btn" onClick={pick}>Choose…</button></div></div>
+      <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 6 }}>Reads Host, HostName, User, Port, IdentityFile, ProxyJump and ProxyCommand wrappers (<code>ssh -W %h:%p jump</code>). Wildcard entries only provide defaults. Existing hosts with the same name are kept.</div>
       {err && <div className="errbox">{err}</div>}</>}
   </Modal>);
 }
