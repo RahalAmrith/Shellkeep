@@ -100,26 +100,33 @@ func (v *VaultService) Export(o ExportOptions) (TransferResult, error) {
 			return res, err
 		}
 		if t == "hosts" {
-			si := -1
-			for i, c := range td.Cols {
-				if c == "secret" {
-					si = i
+			// "secret" (password/passphrase) and "key_data" (a pasted or path-snapshotted private
+			// key) are both sealed under this vault's own key — neither is portable as-is to a
+			// bundle a different vault will later import, so both get the same treatment: dropped
+			// entirely unless credentials are included, otherwise unsealed to plaintext here (safe,
+			// since the whole bundle is itself encrypted under the export's own password).
+			for _, col := range []string{"secret", "key_data"} {
+				ci := -1
+				for i, c := range td.Cols {
+					if c == col {
+						ci = i
+					}
 				}
-			}
-			for _, r := range td.Rows {
-				if si < 0 {
+				if ci < 0 {
 					continue
 				}
-				if !o.IncludeCredentials {
-					r[si] = nil
-					continue
-				}
-				if m, ok := r[si].(map[string]string); ok { // sealed blob → plaintext inside the encrypted bundle
-					b, _ := base64.StdEncoding.DecodeString(m["$b"])
-					if p, err := e.St.vault.Open(b); err == nil {
-						r[si] = encCell(p)
-					} else {
-						r[si] = nil
+				for _, r := range td.Rows {
+					if !o.IncludeCredentials {
+						r[ci] = nil
+						continue
+					}
+					if m, ok := r[ci].(map[string]string); ok { // sealed blob → plaintext inside the encrypted bundle
+						b, _ := base64.StdEncoding.DecodeString(m["$b"])
+						if p, err := e.St.vault.Open(b); err == nil {
+							r[ci] = encCell(p)
+						} else {
+							r[ci] = nil
+						}
 					}
 				}
 			}
@@ -180,7 +187,7 @@ func (v *VaultService) Import(path, password string, overwrite bool) (TransferRe
 		mode = "replace"
 	}
 	fix := func(col string, val any) any {
-		if col != "secret" {
+		if col != "secret" && col != "key_data" {
 			return val
 		}
 		b, ok := val.([]byte)

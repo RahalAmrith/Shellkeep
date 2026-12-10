@@ -6,7 +6,7 @@
 
 **Your SSH and SFTP hosts, locked in a keep.**
 
-A desktop SSH client with an **encrypted vault**, **jump-host chains**, split terminals, SFTP, snippets and port forwarding — with optional passwordless sign-in to Azure Linux VMs through your own Azure CLI.
+A desktop SSH client with an **encrypted vault**, **jump-host chains**, split terminals, SFTP, snippets, port forwarding and a **Kubernetes pane** — with optional passwordless sign-in to Azure Linux VMs through your own Azure CLI.
 
 ![Go](https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&logoColor=white)
 ![Wails](https://img.shields.io/badge/Wails-v3-DF5320)
@@ -15,7 +15,7 @@ A desktop SSH client with an **encrypted vault**, **jump-host chains**, split te
 ![Vault](https://img.shields.io/badge/vault-Argon2id%20%2B%20XChaCha20-2EA44F)
 [![CI](https://github.com/RahalAmrith/shellkeep/actions/workflows/ci.yml/badge.svg)](https://github.com/RahalAmrith/shellkeep/actions/workflows/ci.yml)
 
-[Why](#-why) · [Features](#-features) · [Getting started](#-getting-started) · [The vault](#-the-vault) · [Azure sign-in](#-azure-linux-vms-with-no-app-registration) · [Project structure](#-project-structure) · [Releasing](#-releasing)
+[Why](#-why) · [Features](#-features) · [Getting started](#-getting-started) · [The vault](#-the-vault) · [Azure sign-in](#-azure-linux-vms-with-no-app-registration) · [Kubernetes](#-kubernetes) · [Project structure](#-project-structure) · [Releasing](#-releasing)
 
 </div>
 
@@ -34,7 +34,8 @@ Most SSH clients make you choose between convenience and safety, and fall over o
 | *Reach a server behind a bastion* | Hand-written `ProxyJump` lines | Add jump hosts in a list, mix key / password / Azure sign-in per hop, and inherit the chain from a **group** |
 | *Several servers on screen* | Many windows | **Split panes** with any host, drag a tab onto another to merge, and type into all panes at once |
 | *Azure Linux VMs with Entra sign-in* | Run `az ssh vm` or `az ssh cert` by hand every hour | Shellkeep asks your local Azure CLI for a short-lived certificate when you connect. No app registration, no tokens stored |
-| *Share your hosts with a colleague* | Copy `~/.ssh/config` and hope | **Export** hosts, groups and snippets to an encrypted bundle, with or without saved passwords |
+| *Debug a Kubernetes app behind the same bastion* | `kubectl proxy` / port-forward juggling by hand | A **Kubernetes pane** next to Terminal and SFTP — pods, logs and a shell into any container, over the same jump chain or straight to a private AKS cluster via your local Azure CLI |
+| *Share your hosts with a colleague* | Copy `~/.ssh/config` and hope | **Import** it straight in, or **export** your own hosts, groups and snippets to an encrypted bundle, with or without saved passwords |
 
 ---
 
@@ -50,6 +51,7 @@ flowchart LR
     F --> G[/Terminal, split panes/]
     F --> H[/SFTP, two panes/]
     F --> I[/Port forward/]
+    F --> J[/Kubernetes: pods, logs, shell/]
 ```
 
 The vault lives in one encrypted file. While it is unlocked, a private in-memory database holds your data and every change is re-encrypted back to the file. Locking wipes the in-memory copy and the keys; plain text never touches the disk.
@@ -64,10 +66,11 @@ The vault lives in one encrypted file. While it is unlocked, a private in-memory
 | Area | What you get |
 |---|---|
 | 🔐 **Vault** | Password-encrypted file (Argon2id + XChaCha20-Poly1305), lock screen on every start, auto-lock after inactivity, <kbd>⌘</kbd><kbd>L</kbd> to lock now, change password |
-| 🗂 **Hosts & groups** | Nested groups, tags, colours, search, duplicate a host, copy its `ssh` command. Groups can set a default **jump chain** that hosts and subgroups inherit |
-| 🔑 **Sign-in** | Password, private key file (with passphrase), `ssh-agent`, or **Azure CLI (Entra)** certificates |
+| 🗂 **Hosts & groups** | Nested groups, tags, colours, search, duplicate a host, copy its `ssh` command. **Import hosts straight from `~/.ssh/config`**. Groups can set a default **jump chain** that hosts and subgroups inherit |
+| 🔑 **Sign-in** | Password, private key — **file path (with a Browse button) or paste the key contents directly** — either way with a passphrase, `ssh-agent`, or **Azure CLI (Entra)** certificates. A pasted or browsed key's content is saved encrypted in the vault, so a copied vault file still works without the original path |
 | 🪜 **Jump hosts** | Any number of hops, reorderable, each with its own sign-in. A changed host key **blocks** the connection |
-| 🖥 **Terminal** | GPU-rendered xterm.js, split right or below with any host, drag a tab onto another to merge, broadcast typing to all panes, 10 colour schemes |
+| 🖥 **Terminal** | GPU-rendered xterm.js, split right or below with any host, drag a tab onto another to merge, broadcast typing to all panes, 10 colour schemes, choice of copy/paste behaviour |
+| ☸️ **Kubernetes** | A pane next to Terminal and SFTP: pods, deployments, services, nodes and events with auto-refresh and resizable columns; Describe and Logs for any resource, a shell into any pod container, and a box to run any other `kubectl` command. Uses `kubectl` on the remote host when it's there — otherwise connects straight to an AKS cluster through your local Azure CLI and `kubelogin`, tunnelling through the host for a private cluster |
 | 📜 **Snippets** | A side panel of saved commands that run in the active pane. `{{variable\|default}}` prompts, and risky commands (`rm -rf /`, `mkfs`, `curl \| sh` …) ask for confirmation |
 | ⌨️ **Suggestions** | Command suggestions from your history as you type. History is stored encrypted and never records password prompts |
 | 📁 **SFTP** | Two panes (local / remote), upload and download files and folders, drag between panes (dropping files from Finder or Explorer is wired up but not yet tested), rename, delete. Transfers **never overwrite** — a clash becomes `name (2)` |
@@ -81,8 +84,8 @@ The vault lives in one encrypted file. While it is unlocked, a private in-memory
 
 <br>
 
-- Importing an existing `~/.ssh/config` or `known_hosts`
-- Discovering Azure VMs in your subscriptions
+- Importing an existing `known_hosts` (`~/.ssh/config` import is built — see Hosts & groups above)
+- Discovering Azure **VMs** in your subscriptions (AKS **clusters** can already be browsed and connected to from the Kubernetes pane)
 - Editing a remote file in place, and resuming interrupted transfers from the UI
 - A choice dialog on file-name clashes (today a clash is renamed automatically)
 - Code signing for Windows, and a signed macOS build until Apple credentials are added
@@ -157,7 +160,7 @@ Everything you save — hosts, groups, jump chains, snippets, forwards, trusted 
 <br>
 
 - A bundle exported **with credentials** lets anyone who has the file and its password use those logins. Send the password by a different route than the file.
-- Private key **files** are never copied into the vault or an export — only their paths. The other computer needs its own copy of the key.
+- A private key added by **file path** has its contents saved encrypted in the vault too (so a copied vault still works without the original path) — that copy travels with the vault, including in an export made **with credentials**.
 - Locking removes the encryption keys from memory, but Go does not guarantee that every copy of a secret is wiped from the heap.
 - Wrong-password attempts are slowed down, but there is no lockout. Choose a long password.
 
@@ -177,6 +180,17 @@ The **Accounts** page shows what is missing (CLI not found, wrong version, exten
 
 ---
 
+## ☸️ Kubernetes
+
+Open **Kubernetes** on any host — it sits next to Terminal and SFTP as its own pane.
+
+1. **`kubectl` is already on the remote host** — Shellkeep runs it over the SSH connection you already have. Works immediately, nothing to install locally.
+2. **No `kubectl` on the host, but it's an AKS cluster** — choose **Connect via Azure CLI** and pick the cluster from your signed-in subscriptions. Shellkeep talks to it directly through your local Azure CLI and [`kubelogin`](https://aka.ms/aks/kubelogin), tunnelling through the host you're connected to when the cluster's API server has no public endpoint.
+
+Either way you get the same pane: pods, deployments, services, nodes and events, with auto-refresh and resizable columns. Describe and Logs work for any resource (a full shell into any pod's containers too), and a command box lets you run anything else `kubectl` supports.
+
+---
+
 ## 🧩 Project structure
 
 ```text
@@ -189,13 +203,16 @@ shellkeep/
 │   ├── store.go, schema.go  # Hosts, secrets sealing, in-memory database
 │   ├── groups.go            # Nested groups and jump-chain inheritance
 │   ├── ssh.go               # Connect through a jump chain, verify host keys
+│   ├── sshconfig.go         # Import hosts from ~/.ssh/config
 │   ├── term.go, sftp.go     # Terminal and SFTP streams (with flow control)
 │   ├── forward.go           # Local, remote and SOCKS5 forwards
+│   ├── kube.go, kubeexec.go         # Kubernetes pane, tier 1: kubectl over the SSH connection
+│   ├── kubeazure.go, kubeazureexec.go # Kubernetes pane, tier 2: direct via Azure CLI + kubelogin
 │   ├── snippets.go, history.go
 │   ├── internal/azcli/      # Azure CLI certificate provider
 │   └── build/               # Icons and installer / bundle configuration
 ├── frontend/                # React 19 + TypeScript + Vite
-│   └── src/                 # App shell, terminal sessions, SFTP, vault screens
+│   └── src/                 # App shell, terminal sessions, SFTP, Kubernetes pane, vault screens
 ├── assets/                  # Logo
 ├── .github/                 # CI, release workflow and packaging scripts
 ├── spikes/                  # Early throw-away experiments (not part of the app)
@@ -230,7 +247,7 @@ Found a security problem? Please open a private security advisory on the reposit
 
 ## 🗺 Roadmap
 
-Next up: importing `~/.ssh/config` and `known_hosts`, an Azure VM browser, an in-app file editor for remote files, and code signing for every platform. Ideas and requests are welcome — open an issue.
+Next up: importing `known_hosts`, an Azure VM browser, an in-app file editor for remote files, and code signing for every platform. Ideas and requests are welcome — open an issue.
 
 ---
 

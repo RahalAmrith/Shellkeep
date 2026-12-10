@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shellkeep: SSH and SFTP client with an encrypted vault</title>
-<meta name="description" content="Shellkeep is a desktop SSH and SFTP client with an encrypted vault, jump-host chains, split terminals, snippets, port forwarding and optional Azure Linux VM sign-in. Free and open source for macOS, Windows and Linux.">
+<meta name="description" content="Shellkeep is a desktop SSH and SFTP client with an encrypted vault, jump-host chains, split terminals, snippets, port forwarding, a Kubernetes pane and optional Azure Linux VM sign-in. Free and open source for macOS, Windows and Linux.">
 <meta name="theme-color" content="#12141c">
 <meta property="og:title" content="Shellkeep: your SSH hosts, locked in a keep">
-<meta property="og:description" content="Encrypted vault, jump-host chains, split terminals, SFTP, snippets and port forwarding.">
+<meta property="og:description" content="Encrypted vault, jump-host chains, split terminals, SFTP, snippets, port forwarding and a Kubernetes pane.">
 <meta property="og:image" content="https://rahalamrith.github.io/shellkeep/favicon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <style>
@@ -65,7 +65,7 @@ footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}footer .r{m
 <header class="hero"><div class="wrap">
 <img class="logo" src="logo.svg" alt="Shellkeep logo">
 <h1>Your SSH hosts,<br><span>locked in a keep.</span></h1>
-<p class="lead">A desktop SSH and SFTP client with an encrypted vault, jump-host chains, split terminals, snippets and port forwarding. Free, open source, and your data stays in a file you own.</p>
+<p class="lead">A desktop SSH and SFTP client with an encrypted vault, jump-host chains, split terminals, snippets, port forwarding and a Kubernetes pane. Free, open source, and your data stays in a file you own.</p>
 <div class="cta"><a class="btn primary" id="hero-dl" href="#download">Download</a><a class="btn" href="https://github.com/RahalAmrith/shellkeep">View on GitHub</a></div>
 <div class="small" id="hero-note">macOS · Windows · Linux</div>
 <div class="term"><div class="bar"><i></i><i></i><i></i><b>prod-web-01 · via bastion-eu → bastion-core</b></div>
@@ -87,8 +87,9 @@ footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}footer .r{m
 <div class="card"><div class="ic">📜</div><h3>Snippets &amp; suggestions</h3><p>Run saved commands in the active pane, with variables and a confirmation for risky ones. Suggestions come from your encrypted history.</p></div>
 <div class="card"><div class="ic">🔀</div><h3>Port forwarding</h3><p>Local, remote and SOCKS5 rules with live byte counters, all through your jump chain.</p></div>
 <div class="card"><div class="ic">☁️</div><h3>Azure Linux VMs</h3><p>Optional passwordless sign-in through your own Azure CLI. No app registration, and Shellkeep never stores a token.</p></div>
+<div class="card"><div class="ic">☸️</div><h3>Kubernetes</h3><p>Pods, deployments, services, nodes and events next to Terminal and SFTP. Describe, logs and a shell into any pod — over the same SSH connection, or straight to a private AKS cluster through your Azure CLI.</p></div>
 <div class="card"><div class="ic">🛡</div><h3>Strict host keys</h3><p>First connection asks you to trust; a changed key blocks the connection. There is no “accept all” switch.</p></div>
-<div class="card"><div class="ic">📤</div><h3>Share safely</h3><p>Export hosts, groups and snippets to an encrypted bundle, with or without saved passwords.</p></div>
+<div class="card"><div class="ic">📤</div><h3>Import &amp; share</h3><p>Pull hosts straight from <code>~/.ssh/config</code>, or export hosts, groups and snippets to an encrypted bundle, with or without saved passwords.</p></div>
 </div></div></section>
 
 <section id="vault" style="background:var(--surface);border-block:1px solid var(--border)"><div class="wrap">

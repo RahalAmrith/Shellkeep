@@ -101,6 +101,7 @@ func TestExportImportCredentialsOption(t *testing.T) {
 	a.Create(pa, "vault password A1")
 	g, _ := a.St.SaveGroup(Group{Name: "Prod"})
 	h, _ := a.St.Save(HostInput{HostDTO: HostDTO{Label: "web", Addr: "10.0.0.1", User: "u", Auth: "password", GroupID: g.ID, JumpMode: "inherit"}, Secret: "TOPSECRET"})
+	hk, _ := a.St.Save(HostInput{HostDTO: HostDTO{Label: "keybox", Addr: "10.0.0.2", User: "u", Auth: "key", KeyMode: "paste"}, KeyData: "PASTEDKEYDATA"})
 	a.St.SaveSnippet(Snippet{Name: "mine", Body: "uptime"})
 	a.St.RecordKnown("10.0.0.1:22", "ssh-ed25519", "SHA256:x", []byte{1, 2, 3})
 	vs := &VaultService{E: a}
@@ -116,7 +117,7 @@ func TestExportImportCredentialsOption(t *testing.T) {
 	}
 	for _, f := range []string{noCreds, withCreds} {
 		raw, _ := os.ReadFile(f)
-		if bytes.Contains(raw, []byte("TOPSECRET")) || bytes.Contains(raw, []byte("10.0.0.1")) {
+		if bytes.Contains(raw, []byte("TOPSECRET")) || bytes.Contains(raw, []byte("10.0.0.1")) || bytes.Contains(raw, []byte("PASTEDKEYDATA")) {
 			t.Fatalf("%s: plaintext in export file", f)
 		}
 	}
@@ -133,19 +134,22 @@ func TestExportImportCredentialsOption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Counts["hosts"] != 1 || r.Counts["groups"] != 1 || r.Counts["known_hosts"] != 0 {
+	if r.Counts["hosts"] != 2 || r.Counts["groups"] != 1 || r.Counts["known_hosts"] != 0 {
 		t.Fatalf("counts %+v", r.Counts)
 	}
 	got, _ := b.St.Get(h.ID)
 	if got.Label != "web" || got.HasSecret {
 		t.Fatalf("no-credentials export leaked or lost data: %+v", got)
 	}
+	if gotk, _ := b.St.Get(hk.ID); gotk.HasKeyData {
+		t.Fatalf("no-credentials export should drop key_data too: %+v", gotk)
+	}
 	if got.GroupID != g.ID || got.JumpMode != "inherit" {
 		t.Fatalf("group link lost: %+v", got)
 	}
 	// idempotent
 	r2, _ := vb.Import(noCreds, "bundle password 1", false)
-	if r2.Counts["hosts"] != 0 || r2.Skipped["hosts"] != 1 {
+	if r2.Counts["hosts"] != 0 || r2.Skipped["hosts"] != 2 {
 		t.Fatalf("re-import should skip existing: %+v", r2)
 	}
 	// with credentials (overwrite) brings the password and host keys
@@ -158,6 +162,9 @@ func TestExportImportCredentialsOption(t *testing.T) {
 	}
 	if s, _ := b.St.Secret(h.ID); s != "TOPSECRET" {
 		t.Fatalf("credentials not imported: %q", s)
+	}
+	if d, _ := b.St.KeyData(hk.ID); d != "PASTEDKEYDATA" {
+		t.Fatalf("pasted key data not imported: %q", d)
 	}
 	// command history never travels
 	b.Lock()
