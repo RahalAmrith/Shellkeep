@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/url"
 	"testing"
 	"time"
 
@@ -14,15 +15,30 @@ import (
 	"k8s.io/client-go/tools/remotecommand"
 )
 
-func TestKubeconfigNeedsKubelogin(t *testing.T) {
+func TestKubeconfigNeedsConvert(t *testing.T) {
 	cases := map[string]bool{
-		"users:\n- name: x\n  user:\n    exec:\n      command: kubelogin\n":   true,
-		"users:\n- name: x\n  user:\n    auth-provider:\n      name: azure\n": true,
+		"users:\n- name: x\n  user:\n    exec:\n      command: kubelogin\n":   false, // already exec-form; az writes this directly on newer clusters
+		"users:\n- name: x\n  user:\n    auth-provider:\n      name: azure\n": true,  // legacy form; needs `kubelogin convert-kubeconfig`
 		"users:\n- name: x\n  user:\n    client-certificate-data: abcd\n":     false,
 	}
 	for in, want := range cases {
-		if got := kubeconfigNeedsKubelogin([]byte(in)); got != want {
-			t.Errorf("kubeconfigNeedsKubelogin(%q) = %v, want %v", in, got, want)
+		if got := kubeconfigNeedsConvert([]byte(in)); got != want {
+			t.Errorf("kubeconfigNeedsConvert(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestIsBareKubelogin(t *testing.T) {
+	cases := map[string]bool{
+		"kubelogin":                true,
+		"kubelogin.exe":            true,
+		"/usr/local/bin/kubelogin": false,
+		"/opt/homebrew/bin/az":     false,
+		"":                         false,
+	}
+	for in, want := range cases {
+		if got := isBareKubelogin(in); got != want {
+			t.Errorf("isBareKubelogin(%q) = %v, want %v", in, got, want)
 		}
 	}
 }
@@ -51,6 +67,14 @@ func TestLooksUnreachable(t *testing.T) {
 	}
 	if looksUnreachable(errors.New("something else entirely")) {
 		t.Fatal("unrecognized error should not trigger a tunnel retry")
+	}
+	// Regression: *url.Error always structurally implements net.Error (it has Timeout()/
+	// Temporary() methods), regardless of the real cause — so a non-network failure wrapped
+	// in one (e.g. a missing exec credential plugin, as net/http wraps RoundTrip errors)
+	// must not be misclassified as "worth retrying over a tunnel".
+	wrapped := &url.Error{Op: "Get", URL: "https://127.0.0.1:1/api/v1/namespaces", Err: errors.New("getting credentials: exec: executable kubelogin not found")}
+	if looksUnreachable(wrapped) {
+		t.Fatal("a url.Error wrapping a non-network failure must not look unreachable")
 	}
 }
 
@@ -127,5 +151,44 @@ func TestChanSizeQueue(t *testing.T) {
 	close(ch)
 	if q.Next() != nil {
 		t.Fatal("Next() on a closed channel should return nil")
+	}
+}
+
+func TestSplitKubectlArgs(t *testing.T) {
+	cases := []struct {
+		in   string
+		want []string
+	}{
+		{"get pods -A", []string{"get", "pods", "-A"}},
+		{"  get   pods  ", []string{"get", "pods"}},
+		{"label pod foo key=value", []string{"label", "pod", "foo", "key=value"}},
+		{`label pods foo "key=value with space"`, []string{"label", "pods", "foo", "key=value with space"}},
+		{`patch pod foo -p '{"spec":{"x":1}}'`, []string{"patch", "pod", "foo", "-p", `{"spec":{"x":1}}`}},
+		{`get pods -l "app=\"web\""`, []string{"get", "pods", "-l", `app="web"`}},
+		{"", nil},
+		{"   ", nil},
+	}
+	for _, c := range cases {
+		got, err := splitKubectlArgs(c.in)
+		if err != nil {
+			t.Errorf("splitKubectlArgs(%q) unexpected error: %v", c.in, err)
+			continue
+		}
+		if len(got) != len(c.want) {
+			t.Errorf("splitKubectlArgs(%q) = %#v, want %#v", c.in, got, c.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("splitKubectlArgs(%q) = %#v, want %#v", c.in, got, c.want)
+				break
+			}
+		}
+	}
+	if _, err := splitKubectlArgs(`get pods -l "unterminated`); err == nil {
+		t.Fatal("an unmatched quote should be an error")
+	}
+	if _, err := splitKubectlArgs(`get 'pods`); err == nil {
+		t.Fatal("an unmatched single quote should be an error")
 	}
 }

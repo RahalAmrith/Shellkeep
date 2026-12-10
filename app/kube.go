@@ -356,6 +356,7 @@ type kubeMsg struct {
 	ResourceGroup string `json:"resourceGroup"` // azure-connect
 	Cluster       string `json:"cluster"`       // azure-connect
 	Subscription  string `json:"subscription"`  // azure-connect
+	Args          string `json:"args"`          // run: everything after "kubectl "
 }
 
 func capText(b []byte, max int) string {
@@ -584,6 +585,20 @@ func handleKubeReq(run func(string) ([]byte, error), respond func(int, any, erro
 			c = " -c " + shQuote(m.Container)
 		}
 		out, err := run("kubectl logs " + shQuote(m.Name) + " -n " + shQuote(m.Namespace) + c + " --tail=300" + cf)
+		if err != nil {
+			respond(m.ID, nil, err)
+			return
+		}
+		respond(m.ID, map[string]any{"text": capText(out, 60000)}, nil)
+	case "run":
+		// Args is the user's own typed command line, run as-is (same trust level as them
+		// having a terminal to this host already — which they do, one tab over).
+		args := strings.TrimSpace(m.Args)
+		if args == "" {
+			respond(m.ID, nil, errors.New("empty command"))
+			return
+		}
+		out, err := run("kubectl " + args + cf)
 		if err != nil {
 			respond(m.ID, nil, err)
 			return

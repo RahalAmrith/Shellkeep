@@ -201,6 +201,12 @@ body{-webkit-user-select:none;user-select:none}input,textarea,.xterm,.xterm *,.e
 .aksrow:last-child{border-bottom:0}
 .aksrow:hover{background:var(--surface2)}
 .aksrow:disabled{cursor:default;opacity:.6}
+.kcmdbar{flex:none;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--surface);max-height:40%}
+.kcmdrow{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.kcmdprompt{font:12.5px ui-monospace,Menlo,monospace;color:var(--accent);font-weight:600;flex:none}
+.kcmdinput{flex:1;font:12.5px ui-monospace,Menlo,monospace;height:30px}
+.kcmdout{flex:1;min-height:0;overflow:auto;padding:0 10px 10px;border-top:1px solid var(--border)}
+.kcmdout pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,monospace;color:var(--text);margin:8px 0 0}
 .kdrawer{position:absolute;right:0;top:0;bottom:0;width:46%;min-width:420px;background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:10}
 .kdtext{flex:1;overflow:auto;padding:14px}.kdtext pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,monospace;color:var(--text);margin:0}
 .kshell{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg)}

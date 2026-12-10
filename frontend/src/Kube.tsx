@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Boxes, Layers, Network, ServerCog, Activity, RefreshCw, Info, ScrollText, TerminalSquare, X, AlertTriangle, Loader2, Cloud, ArrowLeft } from "lucide-react";
+import { Boxes, Layers, Network, ServerCog, Activity, RefreshCw, Info, ScrollText, TerminalSquare, X, AlertTriangle, Loader2, Cloud, ArrowLeft, Play, SquareTerminal } from "lucide-react";
 import { KubeConn, KubeExecConn, KubeAzureExecConn, errMsg, type Host, type Hop, type Prompt, type KubePod, type KubeResource, type AKSCluster } from "./api";
 import { ConnectCard } from "./Terminal";
 import { schemeFor } from "./Terminal";
@@ -155,6 +155,55 @@ function AzureClusterPicker({ conn, onConnected, onCancel }: { conn: KubeConn; o
   </div>);
 }
 
+// ---- ad-hoc "run a kubectl command" box; works the same for both tiers (the backend decides
+// whether to run it over SSH or via the local kubectl binary) ----
+function KubectlRunner({ conn, context, close }: { conn: KubeConn; context: string; close: () => void }) {
+  const [cmd, setCmd] = useState("get pods");
+  const [out, setOut] = useState("");
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [history, setHistory] = useState<string[]>([]);
+  const [histIdx, setHistIdx] = useState(-1);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { inputRef.current?.focus(); }, []);
+
+  const run = async () => {
+    const c = cmd.trim();
+    if (!c || loading) return;
+    setLoading(true); setErr("");
+    try { const r = await conn.run(c, context); setOut(r.text); }
+    catch (e) { setErr(errMsg(e)); setOut(""); }
+    finally {
+      setLoading(false);
+      setHistory((h) => [c, ...h.filter((x) => x !== c)].slice(0, 50));
+      setHistIdx(-1);
+    }
+  };
+
+  return (<div className="kcmdbar">
+    <div className="kcmdrow">
+      <span className="kcmdprompt">kubectl</span>
+      <input ref={inputRef} className="input kcmdinput" value={cmd} onChange={(e) => setCmd(e.target.value)}
+        placeholder="get pods -A"
+        onKeyDown={(e) => {
+          if (e.key === "Enter") run();
+          else if (e.key === "ArrowUp") {
+            if (history.length === 0) return;
+            const i = Math.min(histIdx + 1, history.length - 1);
+            setHistIdx(i); setCmd(history[i]); e.preventDefault();
+          } else if (e.key === "ArrowDown") {
+            const i = histIdx - 1;
+            setHistIdx(i); setCmd(i >= 0 ? history[i] : ""); e.preventDefault();
+          }
+        }} />
+      <button className="btn sm primary" onClick={run} disabled={loading}>{loading ? <Loader2 size={13} className="spin" /> : <Play size={13} />} Run</button>
+      <button className="iconbtn" title="Close" onClick={close}><X size={15} /></button>
+    </div>
+    <div className="kcmdout">{err ? <div className="errbox">{err}</div> : <pre>{out || "(no output yet)"}</pre>}</div>
+  </div>);
+}
+
 function fmtVal(resource: KubeResource, r: any, col: string): React.ReactNode {
   if (col === "status") return <StatusDot s={r.status} />;
   if (col === "age") return fmtAge(r.createdAt);
@@ -186,6 +235,7 @@ export function KubeView({ host, editHost, visible }: { host: Host; editHost: ()
   const [loading, setLoading] = useState(false);
   const [listErr, setListErr] = useState("");
   const [selected, setSelected] = useState<KubePod | null>(null);
+  const [showRunner, setShowRunner] = useState(false);
 
   useEffect(() => {
     setPhase("connecting"); setHops([]); setErr(""); setPrompt(null); setUnavail(null); setAzurePicker(false); setAzureInfo(null); setRows([]); setSelected(null);
@@ -259,6 +309,7 @@ export function KubeView({ host, editHost, visible }: { host: Host; editHost: ()
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 12 }}>
         {visible && <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><RefreshCw size={12} className={loading ? "spin" : ""} /> auto-refreshing · 5s</span>}
         <button className="iconbtn" title="Refresh now" onClick={() => loadRef.current()}><RefreshCw size={15} /></button>
+        <button className={"iconbtn" + (showRunner ? " on" : "")} title="Run a kubectl command" onClick={() => setShowRunner((v) => !v)}><SquareTerminal size={15} /></button>
       </div>
     </div>
     <div className="ktabs">{RESOURCES.map((r) => <button key={r.id} className={"ktab" + (resource === r.id ? " on" : "")} onClick={() => setResource(r.id)}>{r.icon}{r.label}</button>)}</div>
@@ -271,6 +322,7 @@ export function KubeView({ host, editHost, visible }: { host: Host; editHost: ()
       </div>)}
       {!listErr && !loading && rows.length === 0 && <div className="empty">No {resource} found.</div>}
     </div>
+    {showRunner && conn.current && <KubectlRunner conn={conn.current} context={context} close={() => setShowRunner(false)} />}
     {selected && conn.current && <PodDrawer host={host} conn={conn.current} context={context} namespace={selected.namespace} pod={selected} azure={azureInfo} close={() => setSelected(null)} />}
   </div>);
 }

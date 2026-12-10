@@ -154,6 +154,7 @@ export class KubeConn {
   logs(name: string, namespace: string, container: string, context: string) { return this.req<{ text: string }>("logs", { name, namespace, container, context }); }
   azureClusters() { return this.req<{ clusters: AKSCluster[] }>("azure-clusters"); }
   azureConnect(resourceGroup: string, cluster: string, subscription: string) { return this.req<{ ok: boolean }>("azure-connect", { resourceGroup, cluster, subscription }); }
+  run(args: string, context: string) { return this.req<{ text: string }>("run", { args, context }); }
   reply(r: { id: string; accept: boolean; value: string }) { this.s.send({ t: "reply", reply: r }); }
   close() { try { this.s.close(); } catch { /* ignore */ } }
 }
