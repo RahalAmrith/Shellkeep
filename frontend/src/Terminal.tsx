@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Palette, Check, Loader2, ArrowRight, Laptop, AlertTriangle, ShieldAlert, FolderOpen, RotateCw, Pencil, Columns2, Rows2, X, Code2, Radio, Check as CheckIcon, Search } from "lucide-react";
+import { Palette, Check, Loader2, ArrowRight, Laptop, AlertTriangle, ShieldAlert, FolderOpen, RotateCw, Pencil, Columns2, Rows2, X, Code2, Radio, Check as CheckIcon, Search, Boxes } from "lucide-react";
 import { api, type Host, type Hop, type Prompt } from "./api";
 import type { TermSession } from "./sessions";
 import { SCHEMES, SCHEME_IDS } from "./themes";
@@ -39,7 +39,7 @@ export type PaneApi = { input: (s: string) => void; focus: () => void };
 export type PaneProps = {
   session: TermSession; hosts: Host[]; theme: string; active: boolean; multi: boolean; snipOpen: boolean; broadcast: boolean;
   onActivate: () => void;
-  split: (dir: "h" | "v", hostId: string) => void; closePane: () => void; toggleSnip: () => void; toggleBroadcast: () => void; openSftp: () => void; editHost: () => void;
+  split: (dir: "h" | "v", hostId: string) => void; closePane: () => void; toggleSnip: () => void; toggleBroadcast: () => void; openSftp: () => void; openKube: () => void; editHost: () => void;
 };
 
 function SplitMenu({ hosts, current, dir, pick, close }: { hosts: Host[]; current: Host; dir: "h" | "v"; pick: (hostId: string) => void; close: () => void }) {
@@ -127,6 +127,7 @@ export function TermView(p: PaneProps) {
           {splitDir === "v" && <SplitMenu hosts={p.hosts} current={host} dir="v" pick={(id) => { setSplitDir(null); p.split("v", id); }} close={() => setSplitDir(null)} />}</div>
         {p.multi && <button className={"iconbtn" + (p.broadcast ? " on warn" : "")} title="Broadcast typing to all panes" onClick={p.toggleBroadcast}><Radio size={16} /></button>}
         <button className="iconbtn opt" title="Open SFTP" onClick={p.openSftp}><FolderOpen size={16} /></button>
+        <button className="iconbtn opt" title="Open Kubernetes" onClick={p.openKube}><Boxes size={16} /></button>
         {p.multi && <button className="iconbtn" title="Close pane" onClick={p.closePane}><X size={16} /></button>}</div>
     </div>
     <div className="xt" ref={box} style={{ display: live ? "block" : "none", background: scheme.background, position: "relative" }}>

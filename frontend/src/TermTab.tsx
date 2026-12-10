@@ -29,7 +29,7 @@ function setRatio(n: Node, path: string, r: number): Node {
   return path[0] === "a" ? { ...n, a: setRatio(n.a, path.slice(1), r) } : { ...n, b: setRatio(n.b, path.slice(1), r) };
 }
 
-export function TermTab({ state, setState, hosts, theme, openSftp, editHost, visible }: { state: TermTabState; setState: (f: (s: TermTabState) => TermTabState) => void; hosts: Host[]; theme: string; openSftp: (h: Host) => void; editHost: (h: Host) => void; visible: boolean }) {
+export function TermTab({ state, setState, hosts, theme, openSftp, openKube, editHost, visible }: { state: TermTabState; setState: (f: (s: TermTabState) => TermTabState) => void; hosts: Host[]; theme: string; openSftp: (h: Host) => void; openKube: (h: Host) => void; editHost: (h: Host) => void; visible: boolean }) {
   const { tree, active, snip, bcast } = state;
   const box = useRef<HTMLDivElement>(null);
   const ids = leaves(tree); const multi = ids.length > 1;
@@ -69,7 +69,7 @@ export function TermTab({ state, setState, hosts, theme, openSftp, editHost, vis
         <TermView session={sess} hosts={hosts} theme={theme} active={active === id} multi={multi} snipOpen={snip} broadcast={bcast}
           onActivate={() => setState((t) => (t.active === id ? t : { ...t, active: id }))} split={(d, hid) => split(id, d, hid)} closePane={() => close(id)}
           toggleSnip={() => setState((t) => ({ ...t, snip: !t.snip }))} toggleBroadcast={() => setState((t) => ({ ...t, bcast: !t.bcast }))}
-          openSftp={() => openSftp(sess.host)} editHost={() => editHost(sess.host)} /></div>; })}
+          openSftp={() => openSftp(sess.host)} openKube={() => openKube(sess.host)} editHost={() => editHost(sess.host)} /></div>; })}
       {dividers.map((d) => <Divider key={d.key} dir={d.dir} style={d.dir === "h" ? { left: `calc(${pct(d.r.l)} - 2px)`, top: pct(d.r.t), height: pct(d.r.h) } : { left: pct(d.r.l), top: `calc(${pct(d.r.t)} - 2px)`, width: pct(d.r.w) }}
         onRatio={(rt) => setState((t) => ({ ...t, tree: setRatio(t.tree, d.path, rt) }))} area={() => box.current!.getBoundingClientRect()} parent={d.parent} />)}
     </div>

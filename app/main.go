@@ -55,6 +55,9 @@ func main() {
 	})
 	app.HandleStream("term", termHandler(st))
 	app.HandleStream("sftp", sftpHandler(st))
+	app.HandleStream("kube", kubeHandler(st))
+	app.HandleStream("kubeexec", kubeExecHandler(st))
+	app.HandleStream("kubeazureexec", kubeAzureExecHandler(st))
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Shellkeep", Width: 1360, Height: 860, MinWidth: 960, MinHeight: 600,
 		BackgroundColour: application.NewRGB(18, 20, 28), URL: "/", EnableFileDrop: true,

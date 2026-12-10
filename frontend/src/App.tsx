@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Server, KeyRound, Network, Code2, FolderOpen, ShieldCheck, History, Search, Plus, X, ChevronsLeft, Sun, Moon, Cloud, Monitor, Laptop, Cpu, Terminal as TermIcon, Trash2, Pencil, RefreshCw, CheckCircle2, AlertTriangle, Settings as SettingsIcon, MoreHorizontal, Copy, Lock, Columns2, Rows2, SquareTerminal as Terminal2, Folder, ChevronRight, FolderPlus, Download } from "lucide-react";
+import { Server, KeyRound, Network, Code2, FolderOpen, ShieldCheck, History, Search, Plus, X, ChevronsLeft, Sun, Moon, Cloud, Monitor, Laptop, Cpu, Terminal as TermIcon, Trash2, Pencil, RefreshCw, CheckCircle2, AlertTriangle, Settings as SettingsIcon, MoreHorizontal, Copy, Lock, Columns2, Rows2, SquareTerminal as Terminal2, Folder, ChevronRight, FolderPlus, Download, Boxes } from "lucide-react";
 import { api, errMsg, type Host, type AzStatus, type KnownHost, type Group } from "./api";
 import { COLORS } from "./consts";
 import { pathOf, pathName, descendants, hostsIn, effectiveGroupJump } from "./groupUtil";
@@ -11,6 +11,7 @@ import { schemeFor } from "./Terminal";
 import { SnippetsPage } from "./Snippets";
 import { ForwardsPage } from "./Forwards";
 import { SftpView } from "./Sftp";
+import { KubeView } from "./Kube";
 import { Editor } from "./Editor";
 import { Logo } from "./Logo";
 import { HistoryPage } from "./History";
@@ -18,11 +19,11 @@ import { SettingsPage } from "./Settings";
 import { JumpEditor } from "./JumpEditor";
 import { Modal } from "./Modal";
 
-type Tab = { id: string; kind: "vault" | "terminal" | "sftp"; hostId?: string; term?: TermTabState };
+type Tab = { id: string; kind: "vault" | "terminal" | "sftp" | "kube"; hostId?: string; term?: TermTabState };
 const NAV = [["Hosts", Server, true], ["Accounts", KeyRound, true], ["Known Hosts", ShieldCheck, true], ["Port Forwarding", Network, true], ["Snippets", Code2, true], ["History", History, true], ["Settings", SettingsIcon, true]] as const;
 const osIcon = (os: string) => (os === "windows" ? Monitor : os === "macos" ? Laptop : os === "rhel" ? Cpu : Cloud);
 
-function HostCard({ h, hosts, groups, open, edit, changed }: { h: Host; hosts: Host[]; groups: Group[]; open: (h: Host, k: "terminal" | "sftp") => void; edit: (h: Host) => void; changed: () => void }) {
+function HostCard({ h, hosts, groups, open, edit, changed }: { h: Host; hosts: Host[]; groups: Group[]; open: (h: Host, k: "terminal" | "sftp" | "kube") => void; edit: (h: Host) => void; changed: () => void }) {
   const I = osIcon(h.os); const [menu, setMenu] = useState(false); const [askDel, setAskDel] = useState(false); const [err, setErr] = useState(""); const [copied, setCopied] = useState(false);
   const chain = h.jumpMode === "inherit" ? effectiveGroupJump(groups, h.groupId) : h.jumpMode === "direct" ? [] : h.jump;
   const via = chain.map((id) => hosts.find((x) => x.id === id)?.label ?? "?").join(" → ");
@@ -37,12 +38,14 @@ function HostCard({ h, hosts, groups, open, edit, changed }: { h: Host; hosts: H
       <div className="hover" onDoubleClick={stop} onMouseDown={stop}>
         <button className="qbtn" title="Open terminal" onClick={run(() => open(h, "terminal"))}><TermIcon size={15} /></button>
         <button className="qbtn" title="Open SFTP" onClick={run(() => open(h, "sftp"))}><FolderOpen size={15} /></button>
+        <button className="qbtn" title="Open Kubernetes" onClick={run(() => open(h, "kube"))}><Boxes size={15} /></button>
         <button className={"qbtn" + (menu ? " on" : "")} title="More actions" onClick={(e) => { e.stopPropagation(); setMenu(!menu); }}><MoreHorizontal size={16} /></button></div>
       <span className="badge">{h.auth}</span>
       {menu && <><div style={{ position: "fixed", inset: 0, zIndex: 29 }} onClick={(e) => { e.stopPropagation(); setMenu(false); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu(false); }} />
         <div className="cmenu" onClick={stop} onDoubleClick={stop}>
           <button onClick={run(() => open(h, "terminal"))}><TermIcon size={14} /> Connect (terminal)</button>
           <button onClick={run(() => open(h, "sftp"))}><FolderOpen size={14} /> Open SFTP</button>
+          <button onClick={run(() => open(h, "kube"))}><Boxes size={14} /> Open Kubernetes</button>
           <hr /><button onClick={run(() => edit(h))}><Pencil size={14} /> Edit</button>
           <button onClick={run(() => api.duplicate(h.id).then(changed).catch((e2) => setErr(errMsg(e2))))}><Copy size={14} /> Duplicate</button>
           <button onClick={run(() => { navigator.clipboard?.writeText(sshCmd()); setCopied(true); setTimeout(() => setCopied(false), 1500); })}><Terminal2 size={14} /> Copy SSH command</button>
@@ -78,7 +81,7 @@ function GroupEditor({ g, parentDefault, groups, hosts, done, close }: { g: Grou
     {askDel && g && <Modal title={`Delete group “${g.name}”?`} danger okLabel="Delete group" cancel={() => setAskDel(false)} ok={() => api.deleteGroup(g.id).then(done).catch((e) => { setAskDel(false); setErr(errMsg(e)); })}><div style={{ color: "var(--muted)" }}>Its {members} host{members === 1 ? "" : "s"} and {kids} subgroup{kids === 1 ? "" : "s"} are kept and move up one level. Anything that inherited this group's jump chain keeps the same route.</div></Modal>}</>);
 }
 
-function Vault({ hosts, groups, loaded, changed, open, edit, add, addGroup, editGroup }: { hosts: Host[]; groups: Group[]; loaded: boolean; changed: () => void; open: (h: Host, k: "terminal" | "sftp") => void; edit: (h: Host) => void; add: (group?: string) => void; addGroup: (parent?: string) => void; editGroup: (g: Group) => void }) {
+function Vault({ hosts, groups, loaded, changed, open, edit, add, addGroup, editGroup }: { hosts: Host[]; groups: Group[]; loaded: boolean; changed: () => void; open: (h: Host, k: "terminal" | "sftp" | "kube") => void; edit: (h: Host) => void; add: (group?: string) => void; addGroup: (parent?: string) => void; editGroup: (g: Group) => void }) {
   const [q, setQ] = useState(""); const [tag, setTag] = useState("all"); const [grp, setGrp] = useState<string | null>(null);
   const tags = [...new Set(hosts.flatMap((h) => h.tags))];
   const cur = groups.find((g) => g.id === grp) ?? null;
@@ -151,8 +154,8 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
   const reload = useCallback(() => Promise.all([api.hosts(), api.groups()]).then(([h, g]) => { setHosts(h); setGroups(g); setLoaded(true); }).catch((e) => setLoadErr(errMsg(e))), []);
   const refreshAz = useCallback(() => { setAz(null); api.azStatus().then(setAz).catch(() => {}); }, []);
   useEffect(() => { reload(); refreshAz(); }, [unlockTick]);
-  const open = (h: Host, kind: "terminal" | "sftp") => {
-    if (kind === "sftp") { const id = "sftp" + h.id; setTabs((t) => (t.some((x) => x.id === id) ? t : [...t, { id, kind, hostId: h.id }])); setActive(id); return; }
+  const open = (h: Host, kind: "terminal" | "sftp" | "kube") => {
+    if (kind === "sftp" || kind === "kube") { const id = kind + h.id; setTabs((t) => (t.some((x) => x.id === id) ? t : [...t, { id, kind, hostId: h.id }])); setActive(id); return; }
     const pane = newPaneId(); const s = getSettings(); createSession(pane, h, schemeFor(s.scheme, theme), s.fontSize);
     const id = "t-" + crypto.randomUUID(); setTabs((t) => [...t, { id, kind: "terminal", hostId: h.id, term: newTermTabState(pane) }]); setActive(id);
   };
@@ -161,9 +164,9 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
   const cur = tabs.find((t) => t.id === active) ?? tabs[0];
   const hostOf = (t: Tab) => hosts.find((h) => h.id === t.hostId);
   const paneHosts = (t: Tab) => (t.term ? leaves(t.term.tree).map((id) => getSession(id)?.host).filter(Boolean) as Host[] : []);
-  const tabTitle = (t: Tab) => { if (t.kind === "vault") return "Vault"; if (t.kind === "sftp") return "SFTP · " + (hostOf(t)?.label ?? "?"); const hs = paneHosts(t); return (hs[0]?.label ?? "?") + (hs.length > 1 ? ` +${hs.length - 1}` : ""); };
+  const tabTitle = (t: Tab) => { if (t.kind === "vault") return "Vault"; if (t.kind === "sftp") return "SFTP · " + (hostOf(t)?.label ?? "?"); if (t.kind === "kube") return "Kubernetes · " + (hostOf(t)?.label ?? "?"); const hs = paneHosts(t); return (hs[0]?.label ?? "?") + (hs.length > 1 ? ` +${hs.length - 1}` : ""); };
   const tabColor = (t: Tab) => (t.kind === "terminal" ? paneHosts(t)[0]?.color : hostOf(t)?.color);
-  const sessions = tabs.reduce((n, t) => n + (t.term ? leaves(t.term.tree).length : t.kind === "sftp" ? 1 : 0), 0);
+  const sessions = tabs.reduce((n, t) => n + (t.term ? leaves(t.term.tree).length : t.kind === "sftp" || t.kind === "kube" ? 1 : 0), 0);
 
   // ---- drag a terminal tab onto another terminal tab to merge it as a split ----
   const [drag, setDrag] = useState<null | { id: string; x: number; y: number; over: string | null }>(null);
@@ -199,7 +202,7 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
     <div className="main">
       <div className="tabbar">
         {tabs.map((t) => <div key={t.id} data-tabid={t.id} className={"tab" + (t.id === active ? " active" : "") + (drag?.over === t.id ? " droptab" : "") + (drag?.id === t.id ? " dragging" : "")} style={{ ["--c" as string]: tabColor(t) }} onMouseDown={(e) => tabDown(e, t)} onClick={() => !suppressClick.current && setActive(t.id)}>
-          {t.kind === "vault" ? <Server size={14} /> : <span className="dot" style={{ background: tabColor(t) }} />}
+          {t.kind === "vault" ? <Server size={14} /> : t.kind === "kube" ? <Boxes size={14} /> : <span className="dot" style={{ background: tabColor(t) }} />}
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tabTitle(t)}</span>
           {t.kind !== "vault" && <span className="x" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); close(t.id); }}><X size={12} /></span>}</div>)}
         <button className="iconbtn" title="New host" onClick={() => { setNewInGroup(undefined); setEditing(null); }}><Plus size={16} /></button>
@@ -211,7 +214,9 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
         {loadErr && <div className="errbox" style={{ margin: 20 }}>Backend error: {loadErr}</div>}
         {/* keep session tabs mounted so connections survive tab switches */}
         {tabs.filter((t) => t.kind !== "vault").map((t) => { const h = hostOf(t); return <div key={t.id} style={{ display: t.id === active ? "block" : "none", height: "100%" }}>
-          {t.kind === "terminal" && t.term ? <TermTab state={t.term} setState={setTerm(t.id)} hosts={hosts} theme={theme} visible={t.id === active} openSftp={(x) => open(x, "sftp")} editHost={(x) => setEditing(x)} /> : h ? <SftpView host={h} editHost={() => setEditing(h)} /> : null}</div>; })}
+          {t.kind === "terminal" && t.term ? <TermTab state={t.term} setState={setTerm(t.id)} hosts={hosts} theme={theme} visible={t.id === active} openSftp={(x) => open(x, "sftp")} openKube={(x) => open(x, "kube")} editHost={(x) => setEditing(x)} />
+            : t.kind === "kube" && h ? <KubeView host={h} editHost={() => setEditing(h)} visible={t.id === active} />
+            : h ? <SftpView host={h} editHost={() => setEditing(h)} /> : null}</div>; })}
         {cur.kind === "vault" && (nav === "Hosts" ? <Vault hosts={hosts} groups={groups} loaded={loaded} changed={reload} open={open} edit={setEditing} add={(g) => { setNewInGroup(g); setEditing(null); }} addGroup={(p) => { setNewGroupParent(p); setEditGroup(null); }} editGroup={setEditGroup} />
           : nav === "History" ? <HistoryPage hosts={hosts} open={open} /> : nav === "Settings" ? <SettingsPage theme={theme} onLock={onLock} refreshVault={refreshVault} /> : nav === "Accounts" ? <Accounts az={az} refresh={refreshAz} /> : nav === "Known Hosts" ? <Known /> : nav === "Snippets" ? <SnippetsPage /> : nav === "Port Forwarding" ? <ForwardsPage hosts={hosts} />
           : <div className="center"><div className="empty"><b style={{ color: "var(--text)", fontSize: 15 }}>{nav}</b><br />Not implemented yet.</div></div>)}

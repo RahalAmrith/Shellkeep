@@ -22,7 +22,7 @@ import (
 var versionFile string
 
 const (
-	releaseRepo    = "RahalAmrith/shellkeep"
+	releaseRepo    = "RahalAmrith/Shellkeep"
 	releasesAPI    = "https://api.github.com/repos/" + releaseRepo + "/releases/latest"
 	releasesPrefix = "https://github.com/" + releaseRepo + "/releases"
 )
@@ -89,7 +89,7 @@ func (u *UpdateService) Check() (UpdateInfo, error) {
 	if len(info.Notes) > 6000 {
 		info.Notes = info.Notes[:6000] + "…"
 	}
-	if rel.Draft || rel.Pre || !strings.HasPrefix(rel.HTMLURL, releasesPrefix) {
+	if rel.Draft || rel.Pre || !isReleaseURL(rel.HTMLURL) {
 		info.Latest, info.URL = "", ""
 		return info, nil
 	}
@@ -97,9 +97,18 @@ func (u *UpdateService) Check() (UpdateInfo, error) {
 	return info, nil
 }
 
+// isReleaseURL reports whether url points at this repo's releases. GitHub normalizes a repo's
+// owner/name casing in the URLs it returns, independent of how it was addressed in the request
+// (e.g. "shellkeep" vs "Shellkeep"), so the comparison is ASCII case-insensitive.
+func isReleaseURL(url string) bool {
+	u := strings.ToLower(url)
+	p := strings.ToLower(releasesPrefix)
+	return u == p || strings.HasPrefix(u, p+"/")
+}
+
 // OpenReleasePage opens a release page in the system browser; only this repo's releases are allowed.
 func (u *UpdateService) OpenReleasePage(url string) error {
-	if url != releasesPrefix && !strings.HasPrefix(url, releasesPrefix+"/") {
+	if !isReleaseURL(url) {
 		return errors.New("refusing to open a URL outside the project's releases")
 	}
 	return application.Get().Browser.OpenURL(url)
