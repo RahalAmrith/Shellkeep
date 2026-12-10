@@ -181,11 +181,16 @@ func azureGetCredentials(parent context.Context, azPath, rg, cluster, subscripti
 	return nil
 }
 
-// kubeconfigNeedsConvert is true for the legacy (pre-1.24 cluster) kubeconfig shape that
-// client-go can no longer use directly and that `kubelogin convert-kubeconfig` rewrites to
-// the exec-plugin form. Clusters on newer Kubernetes get the exec form from `az` already.
+// kubeconfigNeedsConvert is true whenever this kubeconfig involves kubelogin at all — either
+// the legacy (pre-1.24 cluster) "auth-provider" shape client-go can no longer use directly, or
+// the modern exec-plugin form `az aks get-credentials` already writes for an Entra ID (AAD)
+// cluster. Both need `kubelogin convert-kubeconfig -l azurecli` run on them: for the legacy
+// form it's a genuine format migration, but even the modern form needs it too, since az's
+// default --login mode (typically devicecode) is interactive and hangs/times out when exec'd
+// as a backgrounded subprocess with no terminal attached — `-l azurecli` rewrites it to reuse
+// the already-signed-in `az` session instead, non-interactively.
 func kubeconfigNeedsConvert(raw []byte) bool {
-	return bytes.Contains(raw, []byte("auth-provider"))
+	return bytes.Contains(raw, []byte("auth-provider")) || bytes.Contains(raw, []byte("kubelogin"))
 }
 
 // isBareKubelogin is true for the unqualified command name az/kubelogin write into the

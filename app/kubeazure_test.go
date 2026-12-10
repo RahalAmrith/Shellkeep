@@ -17,8 +17,10 @@ import (
 
 func TestKubeconfigNeedsConvert(t *testing.T) {
 	cases := map[string]bool{
-		"users:\n- name: x\n  user:\n    exec:\n      command: kubelogin\n":   false, // already exec-form; az writes this directly on newer clusters
-		"users:\n- name: x\n  user:\n    auth-provider:\n      name: azure\n": true,  // legacy form; needs `kubelogin convert-kubeconfig`
+		// Already exec-form (az writes this directly on newer clusters) — still needs convert,
+		// to force `-l azurecli` over whatever (often interactive) default login mode az wrote.
+		"users:\n- name: x\n  user:\n    exec:\n      command: kubelogin\n":   true,
+		"users:\n- name: x\n  user:\n    auth-provider:\n      name: azure\n": true, // legacy form
 		"users:\n- name: x\n  user:\n    client-certificate-data: abcd\n":     false,
 	}
 	for in, want := range cases {
