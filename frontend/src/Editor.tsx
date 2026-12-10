@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Modal } from "./Modal";
-import { X, Trash2, AlertTriangle } from "lucide-react";
+import { X, Trash2, AlertTriangle, FolderOpen } from "lucide-react";
 import { api, errMsg, type Host, type AzStatus, type Group } from "./api";
 import { JumpEditor } from "./JumpEditor";
 import { pathName, effectiveGroupJump } from "./groupUtil";
@@ -9,7 +9,7 @@ import { COLORS } from "./consts";
 const AUTHS: [Host["auth"], string][] = [["password", "Password"], ["key", "Key file"], ["agent", "SSH agent"], ["entra", "Azure CLI"]];
 
 export function Editor({ host, hosts, groups, defaultGroup, az, done, close }: { host: Host | null; hosts: Host[]; groups: Group[]; defaultGroup?: string; az: AzStatus | null; done: () => void; close: () => void }) {
-  const [f, setF] = useState<Host & { secret: string }>({ id: host?.id ?? "", label: host?.label ?? "", addr: host?.addr ?? "", port: host?.port ?? 22, user: host?.user ?? "", auth: host?.auth ?? "password", keyPath: host?.keyPath ?? "~/.ssh/id_ed25519", color: host?.color ?? COLORS[0], os: host?.os ?? "linux", tags: host?.tags ?? [], jump: host?.jump ?? [], groupId: host?.groupId ?? defaultGroup ?? "", jumpMode: host?.jumpMode ?? (defaultGroup ? "inherit" : "custom"), hasSecret: host?.hasSecret ?? false, lastUsed: 0, secret: "" });
+  const [f, setF] = useState<Host & { secret: string; keyData: string }>({ id: host?.id ?? "", label: host?.label ?? "", addr: host?.addr ?? "", port: host?.port ?? 22, user: host?.user ?? "", auth: host?.auth ?? "password", keyPath: host?.keyPath ?? "~/.ssh/id_ed25519", keyMode: host?.keyMode ?? "path", color: host?.color ?? COLORS[0], os: host?.os ?? "linux", tags: host?.tags ?? [], jump: host?.jump ?? [], groupId: host?.groupId ?? defaultGroup ?? "", jumpMode: host?.jumpMode ?? (defaultGroup ? "inherit" : "custom"), hasSecret: host?.hasSecret ?? false, hasKeyData: host?.hasKeyData ?? false, lastUsed: 0, secret: "", keyData: "" });
   const [tags, setTags] = useState((host?.tags ?? []).join(", "));
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const up = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -42,7 +42,18 @@ export function Editor({ host, hosts, groups, defaultGroup, az, done, close }: {
         <div className="field"><div className="seg">{AUTHS.map(([k, n]) => <button key={k} className={f.auth === k ? "on" : ""} onClick={() => up("auth", k)}>{n}</button>)}</div></div>
         {f.auth === "password" && <div className="field"><label>Password {f.hasSecret && <span style={{ color: "var(--ok)" }}>· saved (leave blank to keep)</span>}</label><input className="input" type="password" value={f.secret} onChange={(e) => up("secret", e.target.value)} placeholder="Leave empty to be asked on connect" autoComplete="off" /></div>}
         {f.auth === "key" && <>
-          <div className="field"><label>Private key file</label><input className="input" value={f.keyPath} onChange={(e) => up("keyPath", e.target.value)} placeholder="~/.ssh/id_ed25519" /></div>
+          <div className="field"><label>Key source</label><div className="seg">{([["path", "File path"], ["paste", "Paste key"]] as const).map(([m, n]) => <button key={m} className={f.keyMode === m ? "on" : ""} onClick={() => up("keyMode", m)}>{n}</button>)}</div></div>
+          {f.keyMode === "path"
+            ? <div className="field"><label>Private key file</label>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input className="input" value={f.keyPath} onChange={(e) => up("keyPath", e.target.value)} placeholder="~/.ssh/id_ed25519" />
+                  <button className="btn" title="Browse…" onClick={async () => { try { const p = await api.pickOpen("Choose a private key file"); if (p) up("keyPath", p); } catch { /* cancelled */ } }}><FolderOpen size={15} /></button>
+                </div>
+                <div className="note" style={{ marginTop: 6 }}>The key's contents are saved in the vault too (encrypted), so a copy of the vault file still works on another machine even without this path.</div>
+              </div>
+            : <div className="field"><label>Private key contents {f.hasKeyData && <span style={{ color: "var(--ok)" }}>· saved (leave blank to keep)</span>}</label>
+                <textarea className="input code" rows={7} value={f.keyData} onChange={(e) => up("keyData", e.target.value)} placeholder={f.hasKeyData ? "Leave blank to keep the saved key" : "-----BEGIN OPENSSH PRIVATE KEY-----\n…\n-----END OPENSSH PRIVATE KEY-----"} autoComplete="off" spellCheck={false} />
+              </div>}
           <div className="field"><label>Key passphrase {f.hasSecret && <span style={{ color: "var(--ok)" }}>· saved</span>} <span style={{ color: "var(--muted)" }}>(optional)</span></label><input className="input" type="password" value={f.secret} onChange={(e) => up("secret", e.target.value)} autoComplete="off" /></div></>}
         {f.auth === "agent" && <div className="note">Uses the running ssh-agent (SSH_AUTH_SOCK).</div>}
         {f.auth === "entra" && <div className="note">{az === null ? "Checking Azure CLI…" : az.code ? <><AlertTriangle size={14} color="var(--warn)" /> Azure CLI: {az.code}. {az.detail}</> : <>Azure CLI {az.version} · signed in ({az.cloud}). A short-lived SSH certificate is requested on connect.</>}</div>}

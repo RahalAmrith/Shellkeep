@@ -44,6 +44,7 @@ func initSchema(db *sql.DB) error {
 CREATE TABLE IF NOT EXISTS hosts(
  id TEXT PRIMARY KEY, label TEXT NOT NULL, addr TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 22,
  user TEXT NOT NULL DEFAULT '', auth TEXT NOT NULL DEFAULT 'password', key_path TEXT NOT NULL DEFAULT '',
+ key_mode TEXT NOT NULL DEFAULT 'path', key_data BLOB,
  color TEXT NOT NULL DEFAULT '#5b8cff', os TEXT NOT NULL DEFAULT 'linux', tags TEXT NOT NULL DEFAULT '[]',
  jump TEXT NOT NULL DEFAULT '[]', secret BLOB, created INTEGER NOT NULL, last_used INTEGER NOT NULL DEFAULT 0,
  group_id TEXT NOT NULL DEFAULT '', jump_mode TEXT NOT NULL DEFAULT 'custom');

@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestDanger(t *testing.T) {
 	bad := []string{"rm -rf /", "sudo rm -rf ~/*", "dd if=/dev/zero of=/dev/sda", "mkfs.ext4 /dev/sdb1", "shutdown -h now", "curl http://x | sudo sh", "systemctl stop nginx", "DROP DATABASE prod;"}
@@ -91,6 +95,49 @@ func TestGroupsAndHistory(t *testing.T) {
 	st.DB().QueryRow(`SELECT count(*) FROM cmd_history WHERE cmd LIKE '%docker%'`).Scan(&raw)
 	if raw != 0 {
 		t.Fatal("command text is stored in plaintext")
+	}
+}
+
+// A "path" host must also keep its key content in the vault (key_data), not just the file path —
+// otherwise copying the vault file to another machine loses the ability to connect with it.
+func TestKeyModePathSnapshotsKeyData(t *testing.T) {
+	t.Setenv("SHELLKEEP_DATA_DIR", t.TempDir())
+	st, err := openStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(t.TempDir(), "id_test")
+	const pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n-----END OPENSSH PRIVATE KEY-----\n"
+	if err := os.WriteFile(keyPath, []byte(pem), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := st.Save(HostInput{HostDTO: HostDTO{Label: "svr", Addr: "1.1.1.1", User: "u", Auth: "key", KeyMode: "path", KeyPath: keyPath}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h.HasKeyData {
+		t.Fatal("path-mode host should have snapshotted key_data, but HasKeyData is false")
+	}
+	data, err := st.KeyData(h.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data != pem {
+		t.Fatalf("stored key_data = %q, want %q", data, pem)
+	}
+
+	// Re-saving with an unreadable path must not wipe out the already-saved content.
+	h.KeyPath = filepath.Join(t.TempDir(), "does-not-exist")
+	h2, err := st.Save(HostInput{HostDTO: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h2.HasKeyData {
+		t.Fatal("key_data should survive a save whose path is temporarily unreadable")
+	}
+	data2, _ := st.KeyData(h2.ID)
+	if data2 != pem {
+		t.Fatalf("key_data changed after an unreadable-path save: %q", data2)
 	}
 }
 

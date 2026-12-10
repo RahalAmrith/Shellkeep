@@ -82,6 +82,15 @@ tasks:
     sources:
       - "**/*"
       - exclude: node_modules/**/*
+      # The real React/Vite project this bridge builds (see build.mjs) lives two levels up,
+      # outside `dir: frontend` (= app/frontend) — without these, Task's checksum cache never
+      # sees edits there, so it skips re-running `npm run build` and app/frontend/dist (what
+      # main.go actually embeds) goes stale while the UI source keeps changing underneath it.
+      - ../../frontend/src/**/*
+      - ../../frontend/index.html
+      - ../../frontend/package.json
+      - ../../frontend/vite.config.ts
+      - ../../frontend/tsconfig.json
     generates:
       - dist/**/*
     deps:

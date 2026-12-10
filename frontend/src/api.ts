@@ -1,8 +1,8 @@
 import { Call, Stream, JSONStream, Events } from "@wailsio/runtime";
 export { Events };
 
-export type Host = { id: string; label: string; addr: string; port: number; user: string; auth: "password" | "key" | "agent" | "entra"; keyPath: string; color: string; os: string; tags: string[]; jump: string[]; hasSecret: boolean; lastUsed: number; groupId: string; jumpMode: "custom" | "direct" | "inherit" };
-export type HostInput = Host & { secret: string };
+export type Host = { id: string; label: string; addr: string; port: number; user: string; auth: "password" | "key" | "agent" | "entra"; keyPath: string; keyMode: "path" | "paste"; color: string; os: string; tags: string[]; jump: string[]; hasSecret: boolean; hasKeyData: boolean; lastUsed: number; groupId: string; jumpMode: "custom" | "direct" | "inherit" };
+export type HostInput = Host & { secret: string; keyData: string };
 export type Entry = { name: string; size: number; mode: string; modTime: number; isDir: boolean; isLink: boolean };
 export type Prompt = { id: string; kind: "hostkey" | "hostkey-changed" | "password" | "passphrase"; host: string; keyType?: string; fp?: string; oldFp?: string; text?: string };
 export type Hop = { hop: number; total: number; name: string; state: "connecting" | "ok" | "error"; ms?: number; err?: string };
@@ -119,8 +119,8 @@ export class SftpConn {
 
 // ---- kubernetes stream ----
 export type KubePod = { name: string; namespace: string; ready: string; status: string; restarts: number; node: string; containers: string[]; createdAt: number };
-export type KubeDeployment = { name: string; ready: string; upToDate: number; available: number; createdAt: number };
-export type KubeService = { name: string; type: string; clusterIP: string; externalIP: string; ports: string; createdAt: number };
+export type KubeDeployment = { name: string; namespace: string; ready: string; upToDate: number; available: number; createdAt: number };
+export type KubeService = { name: string; namespace: string; type: string; clusterIP: string; externalIP: string; ports: string; createdAt: number };
 export type KubeNode = { name: string; status: string; roles: string; version: string; cpu: string; memory: string; createdAt: number };
 export type KubeEvent = { type: string; reason: string; object: string; message: string; count: number; lastSeen: number };
 export type KubeResource = "pods" | "deployments" | "services" | "nodes" | "events";
@@ -150,7 +150,7 @@ export class KubeConn {
   contexts() { return this.req<{ contexts: string[] }>("contexts"); }
   namespaces(context: string) { return this.req<{ namespaces: string[] }>("namespaces", { context }); }
   list<T>(resource: KubeResource, namespace: string, context: string) { return this.req<{ items: T[] }>("list", { resource, namespace, context }); }
-  describe(name: string, namespace: string, context: string) { return this.req<{ text: string }>("describe", { name, namespace, context }); }
+  describe(resource: KubeResource, name: string, namespace: string, context: string) { return this.req<{ text: string }>("describe", { resource, name, namespace, context }); }
   logs(name: string, namespace: string, container: string, context: string) { return this.req<{ text: string }>("logs", { name, namespace, container, context }); }
   azureClusters() { return this.req<{ clusters: AKSCluster[] }>("azure-clusters"); }
   azureConnect(resourceGroup: string, cluster: string, subscription: string) { return this.req<{ ok: boolean }>("azure-connect", { resourceGroup, cluster, subscription }); }

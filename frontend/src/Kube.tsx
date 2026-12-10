@@ -10,6 +10,9 @@ import { getSettings } from "./prefs";
 import { fmtAge } from "./consts";
 
 const REFRESH_MS = 5000;
+// Resources whose rows can be opened in a describe drawer — events have no single stable
+// "describe" target the way a pod/deployment/service/node does, so they're excluded.
+const DESCRIBABLE = new Set<KubeResource>(["pods", "deployments", "services", "nodes"]);
 const RESOURCES: { id: KubeResource; label: string; icon: React.ReactNode }[] = [
   { id: "pods", label: "Pods", icon: <Boxes size={14} /> },
   { id: "deployments", label: "Deployments", icon: <Layers size={14} /> },
@@ -82,7 +85,7 @@ function PodDrawer({ host, conn, context, namespace, pod, azure, close }: { host
   const load = async (which: "describe" | "logs") => {
     setLoading(true); setErr("");
     try {
-      const r = which === "describe" ? await conn.describe(pod.name, namespace, context) : await conn.logs(pod.name, namespace, container, context);
+      const r = which === "describe" ? await conn.describe("pods", pod.name, namespace, context) : await conn.logs(pod.name, namespace, container, context);
       setText(r.text);
     } catch (e) { setErr(errMsg(e)); } finally { setLoading(false); }
   };
@@ -104,7 +107,30 @@ function PodDrawer({ host, conn, context, namespace, pod, azure, close }: { host
       <button className="btn sm" onClick={() => setShell("bash")}><TerminalSquare size={13} /> Bash</button>
       <button className="btn sm" onClick={() => setShell("sh")}><TerminalSquare size={13} /> sh</button>
     </div>
-    <div className="kdtext">{err ? <div className="errbox">{err}</div> : <pre>{text || (loading ? "Loading…" : "(empty)")}</pre>}</div>
+    <div className="kdtext">{err ? <div className="errbox">{err}</div> : loading && !text ? <div className="center" style={{ padding: 30 }}><Loader2 size={20} className="spin" /></div> : <pre>{text || "(empty)"}</pre>}</div>
+  </div>);
+}
+
+// ---- read-only describe drawer for resources that don't carry logs/shell (deployments, services, nodes) ----
+function DescribeDrawer({ conn, context, resource, namespace, name, close }: { conn: KubeConn; context: string; resource: KubeResource; namespace: string; name: string; close: () => void }) {
+  const [text, setText] = useState(""); const [loading, setLoading] = useState(false); const [err, setErr] = useState("");
+  const load = async () => {
+    setLoading(true); setErr("");
+    try { const r = await conn.describe(resource, name, namespace, context); setText(r.text); }
+    catch (e) { setErr(errMsg(e)); } finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, [resource, namespace, name]);
+  return (<div className="kdrawer">
+    <div className="ptool">
+      <b style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={name}>{name}</b>
+      {namespace && <span style={{ color: "var(--muted)", fontSize: 12 }}>{namespace}</span>}
+      <button className="iconbtn" style={{ marginLeft: "auto" }} title="Close" onClick={close}><X size={15} /></button>
+    </div>
+    <div className="pact">
+      <button className="btn sm primary"><Info size={13} /> Describe</button>
+      <button className="btn sm" title="Refresh" onClick={load}><RefreshCw size={13} className={loading ? "spin" : ""} /></button>
+    </div>
+    <div className="kdtext">{err ? <div className="errbox">{err}</div> : loading && !text ? <div className="center" style={{ padding: 30 }}><Loader2 size={20} className="spin" /></div> : <pre>{text || "(empty)"}</pre>}</div>
   </div>);
 }
 
@@ -219,6 +245,29 @@ const COLUMNS: Record<KubeResource, { key: string; label: string }[]> = {
   events: [{ key: "lastSeen", label: "Last seen" }, { key: "type", label: "Type" }, { key: "reason", label: "Reason" }, { key: "object", label: "Object" }, { key: "message", label: "Message" }],
 };
 
+// Starting column widths (px), one per entry in COLUMNS[resource] — user-adjustable by dragging
+// the column edges; saved per-resource so the layout sticks between sessions.
+const DEFAULT_WIDTHS: Record<KubeResource, number[]> = {
+  pods: [260, 80, 110, 90, 160, 90],
+  deployments: [280, 90, 120, 120, 90],
+  services: [220, 100, 140, 140, 160, 90],
+  nodes: [200, 100, 120, 100, 80, 90, 90],
+  events: [100, 80, 160, 220, 400],
+};
+
+const widthsKey = (r: KubeResource) => "shellkeep.kube.colw." + r;
+function loadWidths(r: KubeResource): number[] {
+  const def = DEFAULT_WIDTHS[r];
+  try {
+    const arr = JSON.parse(localStorage.getItem(widthsKey(r)) || "null");
+    if (Array.isArray(arr) && arr.length === def.length && arr.every((n) => typeof n === "number" && n >= 50)) return arr;
+  } catch { /* ignore */ }
+  return [...def];
+}
+function saveWidths(r: KubeResource, w: number[]) {
+  try { localStorage.setItem(widthsKey(r), JSON.stringify(w)); } catch { /* ignore */ }
+}
+
 export function KubeView({ host, editHost, visible }: { host: Host; editHost: () => void; visible: boolean }) {
   const conn = useRef<KubeConn | null>(null);
   const [phase, setPhase] = useState<"connecting" | "ready" | "error">("connecting");
@@ -234,8 +283,27 @@ export function KubeView({ host, editHost, visible }: { host: Host; editHost: ()
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [listErr, setListErr] = useState("");
-  const [selected, setSelected] = useState<KubePod | null>(null);
+  const [selected, setSelected] = useState<{ resource: KubeResource; row: any } | null>(null);
   const [showRunner, setShowRunner] = useState(false);
+  const [widths, setWidths] = useState<number[]>(() => loadWidths(resource));
+  useEffect(() => { setWidths(loadWidths(resource)); }, [resource]);
+  const dragRef = useRef<{ i: number; startX: number; startW: number } | null>(null);
+  const startResize = (i: number) => (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    dragRef.current = { i, startX: e.clientX, startW: widths[i] };
+    const onMove = (ev: MouseEvent) => {
+      const d = dragRef.current; if (!d) return;
+      setWidths((old) => { const n = [...old]; n[d.i] = Math.max(50, d.startW + (ev.clientX - d.startX)); return n; });
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      setWidths((w) => { saveWidths(resource, w); return w; });
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
 
   useEffect(() => {
     setPhase("connecting"); setHops([]); setErr(""); setPrompt(null); setUnavail(null); setAzurePicker(false); setAzureInfo(null); setRows([]); setSelected(null);
@@ -256,6 +324,11 @@ export function KubeView({ host, editHost, visible }: { host: Host; editHost: ()
     conn.current = c;
     return () => { c.close(); };
   }, [host.id, attempt]);
+
+  // Rows from the previous resource/namespace/context don't match the new one's columns — drop
+  // them immediately instead of showing stale, mismatched rows while the new list loads. Visibility
+  // toggling alone (switching tabs away and back) is excluded on purpose, so that doesn't flicker.
+  useEffect(() => { setRows([]); setListErr(""); }, [resource, namespace, context]);
 
   // load the active resource tab, then poll every 5s — only while this pane is the visible tab
   const loadRef = useRef<() => void>(() => {});
@@ -294,6 +367,8 @@ export function KubeView({ host, editHost, visible }: { host: Host; editHost: ()
   </div></div>);
 
   const cols = COLUMNS[resource];
+  const gridCols = widths.map((w) => w + "px").join(" ");
+  const gridMinWidth = widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * 8 + 28;
   return (<div className="kube">
     <div className="ptool">
       <select className="input" style={{ height: 30, width: 190 }} value={namespace} onChange={(e) => setNamespace(e.target.value)}>
@@ -314,15 +389,18 @@ export function KubeView({ host, editHost, visible }: { host: Host; editHost: ()
     </div>
     <div className="ktabs">{RESOURCES.map((r) => <button key={r.id} className={"ktab" + (resource === r.id ? " on" : "")} onClick={() => setResource(r.id)}>{r.icon}{r.label}</button>)}</div>
     <div className="ft">
-      <div className="row h krow" style={{ gridTemplateColumns: `repeat(${cols.length - 1}, 1fr) 90px` }}>{cols.map((c) => <span key={c.key}>{c.label.toUpperCase()}</span>)}</div>
+      <div className="row h krow" style={{ gridTemplateColumns: gridCols, minWidth: gridMinWidth }}>{cols.map((c, i) => <span key={c.key} className="kcolh">{c.label.toUpperCase()}<i className="kresizer" onMouseDown={startResize(i)} /></span>)}</div>
       {listErr && <div className="errbox" style={{ margin: 12 }}>{listErr}</div>}
-      {!listErr && rows.map((r, i) => <div key={r.name ?? i} className={"row krow" + (resource === "pods" && selected?.name === r.name ? " sel" : "")} style={{ gridTemplateColumns: `repeat(${cols.length - 1}, 1fr) 90px` }}
-        onClick={() => resource === "pods" && setSelected(r)}>
-        {cols.map((c) => <span key={c.key} className="m" style={c.key === "name" || c.key === "message" ? { color: "var(--text)" } : undefined}>{fmtVal(resource, r, c.key)}</span>)}
+      {!listErr && rows.map((r, i) => <div key={r.name ?? i} className={"row krow" + (DESCRIBABLE.has(resource) && selected?.resource === resource && selected.row.name === r.name ? " sel" : "")} style={{ gridTemplateColumns: gridCols, minWidth: gridMinWidth }}
+        onClick={() => DESCRIBABLE.has(resource) && setSelected({ resource, row: r })}>
+        {cols.map((c) => <span key={c.key} className="m" title={typeof r[c.key] === "string" ? r[c.key] : undefined} style={c.key === "name" || c.key === "message" ? { color: "var(--text)" } : undefined}>{fmtVal(resource, r, c.key)}</span>)}
       </div>)}
+      {!listErr && loading && rows.length === 0 && <div className="center" style={{ padding: 30 }}><Loader2 size={20} className="spin" /></div>}
       {!listErr && !loading && rows.length === 0 && <div className="empty">No {resource} found.</div>}
     </div>
     {showRunner && conn.current && <KubectlRunner conn={conn.current} context={context} close={() => setShowRunner(false)} />}
-    {selected && conn.current && <PodDrawer host={host} conn={conn.current} context={context} namespace={selected.namespace} pod={selected} azure={azureInfo} close={() => setSelected(null)} />}
+    {selected && conn.current && (selected.resource === "pods"
+      ? <PodDrawer key={"pods:" + selected.row.namespace + "/" + selected.row.name} host={host} conn={conn.current} context={context} namespace={selected.row.namespace} pod={selected.row} azure={azureInfo} close={() => setSelected(null)} />
+      : <DescribeDrawer key={selected.resource + ":" + (selected.row.namespace ?? "") + "/" + selected.row.name} conn={conn.current} context={context} resource={selected.resource} namespace={selected.row.namespace ?? ""} name={selected.row.name} close={() => setSelected(null)} />)}
   </div>);
 }

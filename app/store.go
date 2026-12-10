@@ -39,27 +39,30 @@ func (s *Store) setDB(db *sql.DB) {
 
 // HostDTO is what the frontend sees: never contains secrets.
 type HostDTO struct {
-	ID        string   `json:"id"`
-	Label     string   `json:"label"`
-	Addr      string   `json:"addr"`
-	Port      int      `json:"port"`
-	User      string   `json:"user"`
-	Auth      string   `json:"auth"` // password | key | agent | entra
-	KeyPath   string   `json:"keyPath"`
-	Color     string   `json:"color"`
-	OS        string   `json:"os"`
-	Tags      []string `json:"tags"`
-	Jump      []string `json:"jump"` // host ids, in order (used when JumpMode=custom)
-	GroupID   string   `json:"groupId"`
-	JumpMode  string   `json:"jumpMode"` // custom | direct | inherit
-	HasSecret bool     `json:"hasSecret"`
-	LastUsed  int64    `json:"lastUsed"`
+	ID         string   `json:"id"`
+	Label      string   `json:"label"`
+	Addr       string   `json:"addr"`
+	Port       int      `json:"port"`
+	User       string   `json:"user"`
+	Auth       string   `json:"auth"` // password | key | agent | entra
+	KeyPath    string   `json:"keyPath"`
+	KeyMode    string   `json:"keyMode"` // path | paste — only meaningful when Auth=="key"
+	Color      string   `json:"color"`
+	OS         string   `json:"os"`
+	Tags       []string `json:"tags"`
+	Jump       []string `json:"jump"` // host ids, in order (used when JumpMode=custom)
+	GroupID    string   `json:"groupId"`
+	JumpMode   string   `json:"jumpMode"` // custom | direct | inherit
+	HasSecret  bool     `json:"hasSecret"`
+	HasKeyData bool     `json:"hasKeyData"`
+	LastUsed   int64    `json:"lastUsed"`
 }
 
-// HostInput: Secret is write-only (empty = keep existing, "\x00clear" = remove).
+// HostInput: Secret and KeyData are write-only (empty = keep existing, "\x00clear" = remove).
 type HostInput struct {
 	HostDTO
-	Secret string `json:"secret"`
+	Secret  string `json:"secret"`
+	KeyData string `json:"keyData"`
 }
 
 func newID() string {
@@ -99,8 +102,8 @@ func openStore() (*Store, error) {
 func (s *Store) scan(r interface{ Scan(...any) error }) (HostDTO, error) {
 	var h HostDTO
 	var tags, jump string
-	var sec []byte
-	err := r.Scan(&h.ID, &h.Label, &h.Addr, &h.Port, &h.User, &h.Auth, &h.KeyPath, &h.Color, &h.OS, &tags, &jump, &sec, &h.LastUsed, &h.GroupID, &h.JumpMode)
+	var sec, kd []byte
+	err := r.Scan(&h.ID, &h.Label, &h.Addr, &h.Port, &h.User, &h.Auth, &h.KeyPath, &h.KeyMode, &h.Color, &h.OS, &tags, &jump, &sec, &kd, &h.LastUsed, &h.GroupID, &h.JumpMode)
 	json.Unmarshal([]byte(tags), &h.Tags)
 	json.Unmarshal([]byte(jump), &h.Jump)
 	if h.Tags == nil {
@@ -110,13 +113,17 @@ func (s *Store) scan(r interface{ Scan(...any) error }) (HostDTO, error) {
 		h.Jump = []string{}
 	}
 	h.HasSecret = len(sec) > 0
+	h.HasKeyData = len(kd) > 0
 	if h.JumpMode == "" {
 		h.JumpMode = "custom"
+	}
+	if h.KeyMode == "" {
+		h.KeyMode = "path"
 	}
 	return h, err
 }
 
-const cols = `id,label,addr,port,user,auth,key_path,color,os,tags,jump,secret,last_used,group_id,jump_mode`
+const cols = `id,label,addr,port,user,auth,key_path,key_mode,color,os,tags,jump,secret,key_data,last_used,group_id,jump_mode`
 
 func (s *Store) List() ([]HostDTO, error) {
 	rows, err := s.DB().Query(`SELECT ` + cols + ` FROM hosts ORDER BY label COLLATE NOCASE`)
@@ -142,6 +149,16 @@ func (s *Store) Get(id string) (HostDTO, error) {
 func (s *Store) Secret(id string) (string, error) {
 	var blob []byte
 	if err := s.DB().QueryRow(`SELECT secret FROM hosts WHERE id=?`, id).Scan(&blob); err != nil || len(blob) == 0 {
+		return "", err
+	}
+	b, err := s.vault.Open(blob)
+	return string(b), err
+}
+
+// KeyData returns the pasted private-key PEM for hosts using KeyMode=="paste" (empty if none saved).
+func (s *Store) KeyData(id string) (string, error) {
+	var blob []byte
+	if err := s.DB().QueryRow(`SELECT key_data FROM hosts WHERE id=?`, id).Scan(&blob); err != nil || len(blob) == 0 {
 		return "", err
 	}
 	b, err := s.vault.Open(blob)
@@ -207,6 +224,11 @@ func (s *Store) Save(in HostInput) (HostDTO, error) {
 	default:
 		h.Auth = "password"
 	}
+	switch h.KeyMode {
+	case "path", "paste":
+	default:
+		h.KeyMode = "path"
+	}
 	if h.Auth != "entra" && h.User == "" {
 		return h, errors.New("username is required")
 	}
@@ -234,14 +256,14 @@ func (s *Store) Save(in HostInput) (HostDTO, error) {
 	tags, _ := json.Marshal(h.Tags)
 	jump, _ := json.Marshal(h.Jump)
 	if isNew {
-		_, err := s.DB().Exec(`INSERT INTO hosts(id,label,addr,port,user,auth,key_path,color,os,tags,jump,created,group_id,jump_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			h.ID, h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.Color, h.OS, string(tags), string(jump), time.Now().UnixMilli(), h.GroupID, h.JumpMode)
+		_, err := s.DB().Exec(`INSERT INTO hosts(id,label,addr,port,user,auth,key_path,key_mode,color,os,tags,jump,created,group_id,jump_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			h.ID, h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.KeyMode, h.Color, h.OS, string(tags), string(jump), time.Now().UnixMilli(), h.GroupID, h.JumpMode)
 		if err != nil {
 			return h, err
 		}
 	} else {
-		_, err := s.DB().Exec(`UPDATE hosts SET label=?,addr=?,port=?,user=?,auth=?,key_path=?,color=?,os=?,tags=?,jump=?,group_id=?,jump_mode=? WHERE id=?`,
-			h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.Color, h.OS, string(tags), string(jump), h.GroupID, h.JumpMode, h.ID)
+		_, err := s.DB().Exec(`UPDATE hosts SET label=?,addr=?,port=?,user=?,auth=?,key_path=?,key_mode=?,color=?,os=?,tags=?,jump=?,group_id=?,jump_mode=? WHERE id=?`,
+			h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.KeyMode, h.Color, h.OS, string(tags), string(jump), h.GroupID, h.JumpMode, h.ID)
 		if err != nil {
 			return h, err
 		}
@@ -252,6 +274,20 @@ func (s *Store) Save(in HostInput) (HostDTO, error) {
 		s.DB().Exec(`UPDATE hosts SET secret=NULL WHERE id=?`, h.ID)
 	default:
 		s.DB().Exec(`UPDATE hosts SET secret=? WHERE id=?`, s.vault.Seal([]byte(in.Secret)), h.ID)
+	}
+	switch in.KeyData {
+	case "":
+	case "\x00clear":
+		s.DB().Exec(`UPDATE hosts SET key_data=NULL WHERE id=?`, h.ID)
+	default:
+		s.DB().Exec(`UPDATE hosts SET key_data=? WHERE id=?`, s.vault.Seal([]byte(in.KeyData)), h.ID)
+	}
+	// Path mode also snapshots the key file's own content into key_data (silently, best-effort):
+	// the vault file itself must be portable to another machine, and a bare path wouldn't be.
+	if h.Auth == "key" && h.KeyMode == "path" && h.KeyPath != "" {
+		if pem, err := readPrivateKeyFile(h.KeyPath); err == nil {
+			s.DB().Exec(`UPDATE hosts SET key_data=? WHERE id=?`, s.vault.Seal(pem), h.ID)
+		}
 	}
 	return s.Get(h.ID)
 }
@@ -297,8 +333,9 @@ func (s *Store) Duplicate(id string) (HostDTO, error) {
 	if err != nil {
 		return HostDTO{}, errors.New("host not found")
 	}
-	var blob []byte
+	var blob, kblob []byte
 	s.DB().QueryRow(`SELECT secret FROM hosts WHERE id=?`, id).Scan(&blob)
+	s.DB().QueryRow(`SELECT key_data FROM hosts WHERE id=?`, id).Scan(&kblob)
 	src.ID, src.Label = "", src.Label+" (copy)"
 	h, err := s.Save(HostInput{HostDTO: src})
 	if err != nil {
@@ -307,6 +344,10 @@ func (s *Store) Duplicate(id string) (HostDTO, error) {
 	if len(blob) > 0 {
 		s.DB().Exec(`UPDATE hosts SET secret=? WHERE id=?`, blob, h.ID)
 		h.HasSecret = true
+	}
+	if len(kblob) > 0 {
+		s.DB().Exec(`UPDATE hosts SET key_data=? WHERE id=?`, kblob, h.ID)
+		h.HasKeyData = true
 	}
 	return h, nil
 }

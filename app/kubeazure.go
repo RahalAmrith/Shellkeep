@@ -27,6 +27,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"k8s.io/client-go/tools/remotecommand"
 )
 
@@ -201,10 +202,50 @@ func isBareKubelogin(cmd string) bool { return cmd == "kubelogin" || cmd == "kub
 
 var errKubeloginMissing = errors.New("this cluster uses Microsoft Entra ID authentication via kubelogin, which isn't installed (or isn't somewhere this app can find it). Install it — e.g. brew install Azure/kubelogin/kubelogin, or see github.com/Azure/kubelogin — and try again.")
 
+// execCredentialDiagnostic re-runs the exec-credential plugin (kubelogin) directly, outside
+// client-go, to recover its real stderr. client-go's own wrapping on a failing exec plugin
+// ("exec: executable ... failed with exit code N") discards whatever the plugin printed, which
+// makes a failure like a stale/wrong `az` login or a cache-format mismatch opaque. Returns ""
+// if the plugin now succeeds (a transient failure) or printed nothing useful.
+func execCredentialDiagnostic(parent context.Context, cfg *rest.Config) string {
+	ep := cfg.ExecProvider
+	if ep == nil || ep.Command == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, ep.Command, ep.Args...)
+	if len(ep.Env) > 0 {
+		cmd.Env = os.Environ()
+		for _, e := range ep.Env {
+			cmd.Env = append(cmd.Env, e.Name+"="+e.Value)
+		}
+	}
+	var out, se bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &se
+	if err := cmd.Run(); err == nil {
+		return ""
+	}
+	msg := strings.TrimSpace(se.String())
+	if msg == "" {
+		msg = strings.TrimSpace(out.String())
+	}
+	if msg == "" {
+		return ""
+	}
+	return " — " + msg
+}
+
 // fixupExecProviderPath rewrites a bare "kubelogin" exec command to its located absolute
 // path. Without this, client-go would try to exec "kubelogin" using this process's own PATH
 // at token-refresh time — which fails for a GUI app even when kubelogin is installed.
-func fixupExecProviderPath(cfg *rest.Config) error {
+//
+// It also gives the kubelogin subprocess a PATH that actually contains `az`: kubelogin's own
+// `-l azurecli` login mode shells out to the `az` binary itself (via the Azure SDK's
+// AzureCLICredential), hitting the exact same GUI-minimal-PATH problem one level deeper —
+// even though this app already located `az` for its own use (azPath), that doesn't help
+// kubelogin's later, separate PATH lookup unless we hand it an environment that contains it.
+func fixupExecProviderPath(cfg *rest.Config, azPath string) error {
 	if cfg.ExecProvider == nil || !isBareKubelogin(cfg.ExecProvider.Command) {
 		return nil
 	}
@@ -213,7 +254,43 @@ func fixupExecProviderPath(cfg *rest.Config) error {
 		return errKubeloginMissing
 	}
 	cfg.ExecProvider.Command = kl
+	if azPath != "" {
+		dir := filepath.Dir(azPath)
+		path := dir + string(os.PathListSeparator) + os.Getenv("PATH")
+		cfg.ExecProvider.Env = append(cfg.ExecProvider.Env, clientcmdapi.ExecEnvVar{Name: "PATH", Value: path})
+	}
 	return nil
+}
+
+// syncKubeconfigFile rewrites the on-disk kubeconfig to match the in-memory *rest.Config this app
+// actually ended up using: the resolved kubelogin path and PATH env from fixupExecProviderPath,
+// and — for a tunnelled connection — the local tunnel address and TLS server-name override.
+//
+// Without this, the on-disk file never reflects either fixup. client-go itself is fine (it only
+// ever reads the in-memory *rest.Config), but every place this app shells out to the real local
+// kubectl binary (the "run a kubectl command" box, and Describe/Logs' kubectl-preferred path)
+// passes `--kubeconfig <this file>`, and that subprocess re-reads the unfixed file straight off
+// disk — so it fails to find kubelogin (missing PATH entry) or, over a tunnel, tries to reach the
+// cluster's real hostname directly instead of through the local tunnel this app opened.
+func syncKubeconfigFile(kcPath string, cfg *rest.Config) error {
+	kc, err := clientcmd.LoadFromFile(kcPath)
+	if err != nil {
+		return err
+	}
+	kctx, ok := kc.Contexts[kc.CurrentContext]
+	if !ok {
+		return fmt.Errorf("kubeconfig has no current context %q", kc.CurrentContext)
+	}
+	if cl, ok := kc.Clusters[kctx.Cluster]; ok {
+		cl.Server = cfg.Host
+		if cfg.TLSClientConfig.ServerName != "" {
+			cl.TLSServerName = cfg.TLSClientConfig.ServerName
+		}
+	}
+	if ai, ok := kc.AuthInfos[kctx.AuthInfo]; ok && cfg.ExecProvider != nil {
+		ai.Exec = cfg.ExecProvider
+	}
+	return clientcmd.WriteToFile(*kc, kcPath)
 }
 
 func azureConvertKubeconfig(parent context.Context, kubeloginPath, kubeconfigPath string) error {
@@ -323,13 +400,13 @@ func (a *azureSession) close() {
 	}
 }
 
-func buildClientset(kubeconfigPath string) (*kubernetes.Clientset, *rest.Config, error) {
+func buildClientset(kubeconfigPath, azPath string) (*kubernetes.Clientset, *rest.Config, error) {
 	cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfigPath)
 	if err != nil {
 		return nil, nil, err
 	}
 	cfg.Timeout = 10 * time.Second
-	if err := fixupExecProviderPath(cfg); err != nil {
+	if err := fixupExecProviderPath(cfg, azPath); err != nil {
 		return nil, nil, err
 	}
 	cs, err := kubernetes.NewForConfig(cfg)
@@ -382,7 +459,7 @@ func connectAzureSession(ctx context.Context, chain *Chain, tmpBase, azPath, rg,
 		}
 	}
 
-	cs, cfg, err := buildClientset(kcPath)
+	cs, cfg, err := buildClientset(kcPath, azPath)
 	if err != nil {
 		if errors.Is(err, errKubeloginMissing) {
 			return nil, nil, err
@@ -392,10 +469,11 @@ func connectAzureSession(ctx context.Context, chain *Chain, tmpBase, azPath, rg,
 
 	if err := probeDirect(ctx, cs); err == nil {
 		ns, _ := listNamespaceNames(ctx, cs)
+		_ = syncKubeconfigFile(kcPath, cfg) // best-effort: only affects the optional local-kubectl paths
 		keepDir = true
 		return &azureSession{clientset: cs, restConfig: cfg, label: cluster + " (Azure CLI)", kubeconfigDir: dir, kubeconfigPath: kcPath}, ns, nil
 	} else if !looksUnreachable(err) {
-		return nil, nil, fmt.Errorf("cluster rejected the Azure CLI credentials: %v", err)
+		return nil, nil, fmt.Errorf("cluster rejected the Azure CLI credentials: %v%s", err, execCredentialDiagnostic(ctx, cfg))
 	}
 
 	host := strings.TrimSpace(cfg.Host)
@@ -413,7 +491,7 @@ func connectAzureSession(ctx context.Context, chain *Chain, tmpBase, azPath, rg,
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not open a local tunnel: %v", err)
 	}
-	_, cfgT, err := buildClientset(kcPath)
+	_, cfgT, err := buildClientset(kcPath, azPath)
 	if err != nil {
 		tun.Close()
 		return nil, nil, err
@@ -432,9 +510,10 @@ func connectAzureSession(ctx context.Context, chain *Chain, tmpBase, azPath, rg,
 		if looksUnreachable(err) {
 			return nil, nil, fmt.Errorf("cluster's API server (%s) isn't reachable directly, and tunnelling through this host didn't reach it either: %v", fqdn, err)
 		}
-		return nil, nil, fmt.Errorf("cluster rejected the Azure CLI credentials over the tunnel: %v", err)
+		return nil, nil, fmt.Errorf("cluster rejected the Azure CLI credentials over the tunnel: %v%s", err, execCredentialDiagnostic(ctx, cfgT))
 	}
 	ns, _ := listNamespaceNames(ctx, csT)
+	_ = syncKubeconfigFile(kcPath, cfgT) // best-effort: only affects the optional local-kubectl paths
 	keepDir = true
 	return &azureSession{clientset: csT, restConfig: cfgT, tunnel: tun, label: cluster + " (Azure CLI, tunnelled via this host)", kubeconfigDir: dir, kubeconfigPath: kcPath}, ns, nil
 }
@@ -519,7 +598,7 @@ func azureList(ctx context.Context, az *azureSession, resource, namespace string
 				want = *d.Spec.Replicas
 			}
 			items = append(items, KubeDeployment{
-				Name: d.Name, Ready: fmt.Sprintf("%d/%d", d.Status.ReadyReplicas, want),
+				Name: d.Name, Namespace: d.Namespace, Ready: fmt.Sprintf("%d/%d", d.Status.ReadyReplicas, want),
 				UpToDate: int(d.Status.UpdatedReplicas), Available: int(d.Status.AvailableReplicas), CreatedAt: d.CreationTimestamp.Unix(),
 			})
 		}
@@ -552,7 +631,7 @@ func azureList(ctx context.Context, az *azureSession, resource, namespace string
 				ext = strings.Join(ips, ",")
 			}
 			items = append(items, KubeService{
-				Name: sv.Name, Type: string(sv.Spec.Type), ClusterIP: sv.Spec.ClusterIP, ExternalIP: ext,
+				Name: sv.Name, Namespace: sv.Namespace, Type: string(sv.Spec.Type), ClusterIP: sv.Spec.ClusterIP, ExternalIP: ext,
 				Ports: strings.Join(ports, ","), CreatedAt: sv.CreationTimestamp.Unix(),
 			})
 		}
@@ -616,9 +695,25 @@ func azureList(ctx context.Context, az *azureSession, resource, namespace string
 	}
 }
 
-// azureDescribePod is a self-built summary (metadata, containers, conditions, recent events) —
-// not byte-identical to `kubectl describe pod`, which this path doesn't shell out to.
-func azureDescribePod(ctx context.Context, az *azureSession, namespace, name string) (string, error) {
+// azureDescribe prefers the local kubectl binary, when installed, for output that's byte-identical
+// to real `kubectl describe <resource> <name>` (full labels/annotations/env/volumes/resources etc.,
+// matching tier 1's remote-kubectl describe). Pods additionally fall back to a smaller, hand-built
+// client-go summary when kubectl isn't available; other resource kinds have no such fallback (this
+// client-go object doesn't carry everything `describe` normally shows for them), so describing those
+// without a local kubectl install returns an error instead of an incomplete summary.
+func azureDescribe(ctx context.Context, az *azureSession, resource, namespace, name string) (string, error) {
+	if kubectlPath, kerr := locateKubectl(); kerr == nil {
+		args := []string{"describe", resource, name}
+		if resource != "nodes" {
+			args = append(args, "-n", namespace)
+		}
+		if out, err := runLocalKubectl(ctx, kubectlPath, az.kubeconfigPath, args...); err == nil {
+			return out, nil
+		}
+	}
+	if resource != "pods" {
+		return "", fmt.Errorf("describing %s needs kubectl installed locally (no built-in fallback for this resource type)", resource)
+	}
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	pod, err := az.clientset.CoreV1().Pods(namespace).Get(cctx, name, metav1.GetOptions{})
@@ -676,6 +771,15 @@ func azureDescribePod(ctx context.Context, az *azureSession, namespace, name str
 }
 
 func azureLogs(ctx context.Context, az *azureSession, namespace, name, container string) (string, error) {
+	if kubectlPath, kerr := locateKubectl(); kerr == nil {
+		args := []string{"logs", name, "-n", namespace, "--tail=300"}
+		if container != "" {
+			args = append(args, "-c", container)
+		}
+		if out, err := runLocalKubectl(ctx, kubectlPath, az.kubeconfigPath, args...); err == nil {
+			return out, nil
+		}
+	}
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	tail := int64(300)
@@ -744,6 +848,26 @@ func splitKubectlArgs(s string) ([]string, error) {
 // azureRunKubectlCmd runs one ad-hoc `kubectl` command against this session's cluster, using
 // the LOCAL kubectl binary (the one place tier 2 needs it) and the kubeconfig already built
 // for this session — including its tunnel, if one is in use.
+// runLocalKubectl runs the local kubectl binary non-interactively (one-shot, no PTY) against
+// this session's kubeconfig. Shared by the ad-hoc run box and, where kubectl happens to be
+// installed, by Describe/Logs — so their output matches real kubectl byte-for-byte instead of
+// this app's own (necessarily incomplete) client-go-based approximation of it.
+func runLocalKubectl(parent context.Context, kubectlPath, kubeconfigPath string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, kubectlPath, append([]string{"--kubeconfig", kubeconfigPath}, args...)...)
+	var out, se bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &se
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(se.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", errors.New(msg)
+	}
+	return out.String(), nil
+}
+
 func azureRunKubectlCmd(parent context.Context, az *azureSession, argsRaw string) (string, error) {
 	kubectlPath, err := locateKubectl()
 	if err != nil {
@@ -756,19 +880,7 @@ func azureRunKubectlCmd(parent context.Context, az *azureSession, argsRaw string
 	if len(args) == 0 {
 		return "", errors.New("empty command")
 	}
-	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, kubectlPath, append([]string{"--kubeconfig", az.kubeconfigPath}, args...)...)
-	var out, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &se
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(se.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return "", errors.New(msg)
-	}
-	return out.String(), nil
+	return runLocalKubectl(parent, kubectlPath, az.kubeconfigPath, args...)
 }
 
 // ---- pod exec (remotecommand over the same, possibly tunnelled, rest.Config) ----
@@ -823,7 +935,15 @@ func handleKubeAzureReq(az *azureSession, respond func(int, any, error), m kubeM
 		}
 		respond(m.ID, map[string]any{"items": items}, nil)
 	case "describe":
-		text, err := azureDescribePod(ctx, az, m.Namespace, m.Name)
+		res := m.Resource
+		if res == "" {
+			res = "pods"
+		}
+		if !validResources[res] || res == "events" {
+			respond(m.ID, nil, fmt.Errorf("unsupported resource %q", res))
+			return
+		}
+		text, err := azureDescribe(ctx, az, res, m.Namespace, m.Name)
 		if err != nil {
 			respond(m.ID, nil, err)
 			return

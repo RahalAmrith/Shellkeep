@@ -153,6 +153,15 @@ func (d *Dialer) ask(p Prompt) (Reply, error) {
 	return r, err
 }
 
+// readPrivateKeyFile resolves a possible "~/" prefix and reads the key file at path.
+func readPrivateKeyFile(path string) ([]byte, error) {
+	if strings.HasPrefix(path, "~/") {
+		home, _ := os.UserHomeDir()
+		path = filepath.Join(home, path[2:])
+	}
+	return os.ReadFile(path)
+}
+
 func (d *Dialer) clientConfig(ctx context.Context, h HostDTO) (*ssh.ClientConfig, error) {
 	cfg := &ssh.ClientConfig{User: h.User, Timeout: 15 * time.Second, HostKeyCallback: d.hostKeyCB(h)}
 	cfg.HostKeyAlgorithms = d.St.preferredAlgs(hostPort(h))
@@ -185,21 +194,31 @@ func (d *Dialer) clientConfig(ctx context.Context, h HostDTO) (*ssh.ClientConfig
 			}),
 		}
 	case "key":
-		path := h.KeyPath
-		if strings.HasPrefix(path, "~/") {
-			home, _ := os.UserHomeDir()
-			path = filepath.Join(home, path[2:])
-		}
-		pem, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("cannot read private key %q: %v", h.KeyPath, err)
+		var pem []byte
+		keyLabel := h.KeyPath
+		if h.KeyMode == "paste" {
+			data, err := d.St.KeyData(h.ID)
+			if err != nil || data == "" {
+				return nil, errors.New("no private key saved for this host")
+			}
+			pem = []byte(data)
+			keyLabel = "the saved private key"
+		} else if b, ferr := readPrivateKeyFile(h.KeyPath); ferr == nil {
+			pem = b
+		} else if data, derr := d.St.KeyData(h.ID); derr == nil && data != "" {
+			// The path isn't readable on this machine (e.g. a vault file copied from elsewhere) —
+			// fall back to the copy saved at Save() time so the vault stays portable on its own.
+			pem = []byte(data)
+			keyLabel = "the saved private key (file " + h.KeyPath + " not found)"
+		} else {
+			return nil, fmt.Errorf("cannot read private key %q: %v", h.KeyPath, ferr)
 		}
 		signer, err := ssh.ParsePrivateKey(pem)
 		var pm *ssh.PassphraseMissingError
 		if errors.As(err, &pm) {
 			pass, _ := d.St.Secret(h.ID)
 			if pass == "" {
-				r, aerr := d.ask(Prompt{Kind: "passphrase", Host: h.Label, Text: "Passphrase for " + h.KeyPath})
+				r, aerr := d.ask(Prompt{Kind: "passphrase", Host: h.Label, Text: "Passphrase for " + keyLabel})
 				if aerr != nil || !r.Accept {
 					return nil, errors.New("passphrase entry cancelled")
 				}

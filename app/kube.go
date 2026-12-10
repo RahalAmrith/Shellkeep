@@ -92,6 +92,7 @@ type KubePod struct {
 }
 type KubeDeployment struct {
 	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
 	Ready     string `json:"ready"`
 	UpToDate  int    `json:"upToDate"`
 	Available int    `json:"available"`
@@ -99,6 +100,7 @@ type KubeDeployment struct {
 }
 type KubeService struct {
 	Name       string `json:"name"`
+	Namespace  string `json:"namespace"`
 	Type       string `json:"type"`
 	ClusterIP  string `json:"clusterIP"`
 	ExternalIP string `json:"externalIP"`
@@ -220,7 +222,7 @@ func toKubeDeploy(d rawDeploy) KubeDeployment {
 		want = *d.Spec.Replicas
 	}
 	return KubeDeployment{
-		Name: d.Metadata.Name, Ready: fmt.Sprintf("%d/%d", d.Status.ReadyReplicas, want),
+		Name: d.Metadata.Name, Namespace: d.Metadata.Namespace, Ready: fmt.Sprintf("%d/%d", d.Status.ReadyReplicas, want),
 		UpToDate: int(d.Status.UpdatedReplicas), Available: int(d.Status.AvailableReplicas), CreatedAt: d.Metadata.CreationTimestamp.Unix(),
 	}
 }
@@ -269,7 +271,7 @@ func toKubeService(sv rawService) KubeService {
 		ext = strings.Join(ips, ",")
 	}
 	return KubeService{
-		Name: sv.Metadata.Name, Type: sv.Spec.Type, ClusterIP: sv.Spec.ClusterIP, ExternalIP: ext,
+		Name: sv.Metadata.Name, Namespace: sv.Metadata.Namespace, Type: sv.Spec.Type, ClusterIP: sv.Spec.ClusterIP, ExternalIP: ext,
 		Ports: strings.Join(ports, ","), CreatedAt: sv.Metadata.CreationTimestamp.Unix(),
 	}
 }
@@ -573,7 +575,19 @@ func handleKubeReq(run func(string) ([]byte, error), respond func(int, any, erro
 		}
 		respond(m.ID, map[string]any{"items": data}, nil)
 	case "describe":
-		out, err := run("kubectl describe pod " + shQuote(m.Name) + " -n " + shQuote(m.Namespace) + cf)
+		res := m.Resource
+		if res == "" {
+			res = "pods"
+		}
+		if !validResources[res] || res == "events" {
+			respond(m.ID, nil, fmt.Errorf("unsupported resource %q", res))
+			return
+		}
+		nsFlag := ""
+		if res != "nodes" {
+			nsFlag = " -n " + shQuote(m.Namespace)
+		}
+		out, err := run("kubectl describe " + res + " " + shQuote(m.Name) + nsFlag + cf)
 		if err != nil {
 			respond(m.ID, nil, err)
 			return
