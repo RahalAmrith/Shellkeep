@@ -4,6 +4,7 @@ import { api, type Host, type Hop, type Prompt } from "./api";
 import type { TermSession } from "./sessions";
 import { SCHEMES, SCHEME_IDS } from "./themes";
 import { useSettings, setSettings } from "./prefs";
+import { hostIcon } from "./hostIcons";
 
 export const schemeFor = (id: string, appTheme: string) => (id === "auto" ? SCHEMES[appTheme === "light" ? "app-light" : "app-dark"] : SCHEMES[id] ?? SCHEMES["app-dark"]).t;
 
@@ -49,9 +50,9 @@ function SplitMenu({ hosts, current, dir, pick, close }: { hosts: Host[]; curren
   return (<><span ref={anchor} /><div style={{ position: "fixed", inset: 0, zIndex: 30 }} onClick={close} />
     {pos && <div className="palmenu" style={{ width: 280, position: "fixed", left: pos.left, top: pos.top, right: "auto" }}>
       <div style={{ padding: "4px 8px 6px", color: "var(--muted)", fontSize: 11.5 }}>{dir === "h" ? "Split right with…" : "Split below with…"}</div>
-      <button onClick={() => pick(current.id)}><span className="tile" style={{ ["--c" as string]: current.color, width: 20, height: 20, borderRadius: 6 }} /><b style={{ fontWeight: 600 }}>{current.label}</b><span style={{ color: "var(--muted)", marginLeft: "auto" }}>same host</span></button>
+      <button onClick={() => pick(current.id)}><span className="tile" style={{ ["--c" as string]: current.color, width: 20, height: 20 }}>{(() => { const I = hostIcon(current.icon); return <I size={13} />; })()}</span><b style={{ fontWeight: 600 }}>{current.label}</b><span style={{ color: "var(--muted)", marginLeft: "auto" }}>same host</span></button>
       {hosts.length > 7 && <div className="search" style={{ height: 30, margin: "6px 4px" }}><Search size={13} /><input autoFocus placeholder="Find host…" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
-      {list.map((h) => <button key={h.id} onClick={() => pick(h.id)}><span className="tile" style={{ ["--c" as string]: h.color, width: 20, height: 20, borderRadius: 6 }} /><b style={{ fontWeight: 600 }}>{h.label}</b><span style={{ color: "var(--muted)", marginLeft: "auto" }}>{h.addr}</span></button>)}
+      {list.map((h) => { const I = hostIcon(h.icon); return <button key={h.id} onClick={() => pick(h.id)}><span className="tile" style={{ ["--c" as string]: h.color, width: 20, height: 20 }}><I size={13} /></span><b style={{ fontWeight: 600 }}>{h.label}</b><span style={{ color: "var(--muted)", marginLeft: "auto" }}>{h.addr}</span></button>; })}
       {list.length === 0 && hosts.length > 1 && <div style={{ padding: 10, color: "var(--muted)" }}>No matching hosts.</div>}
     </div>}</>);
 }
@@ -94,7 +95,7 @@ export function TermView(p: PaneProps) {
       if (!cur || ev.type !== "keydown") return true;
       const k = ev.key, code = ev.code;
       const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-      if (((k === "ArrowRight" || k === "Right" || code === "ArrowRight" || k === "End" || k === "Tab") && plain)) { accept(cur.list[cur.sel]); return false; }
+      if (((k === "ArrowRight" || k === "Right" || code === "ArrowRight" || k === "End" || k === "Tab") && plain)) { ev.preventDefault(); accept(cur.list[cur.sel]); return false; }
       const down = (ev.altKey && (k === "ArrowDown" || code === "ArrowDown")) || (ev.ctrlKey && (k === "n" || k === "N"));
       const up = (ev.altKey && (k === "ArrowUp" || code === "ArrowUp")) || (ev.ctrlKey && (k === "p" || k === "P"));
       if (down || up) { setSug({ ...cur, sel: (cur.sel + (down ? 1 : cur.list.length - 1)) % cur.list.length }); return false; }

@@ -13,9 +13,10 @@ import (
 
 type HostService struct{ St *Store }
 
-func (h *HostService) List() ([]HostDTO, error)           { return h.St.List() }
-func (h *HostService) Save(in HostInput) (HostDTO, error) { return h.St.Save(in) }
-func (h *HostService) Delete(id string) error             { return h.St.Delete(id) }
+func (h *HostService) List() ([]HostDTO, error)             { return h.St.List() }
+func (h *HostService) Save(in HostInput) (HostDTO, error)   { return h.St.Save(in) }
+func (h *HostService) Delete(id string) error               { return h.St.Delete(id) }
+func (h *HostService) Duplicate(id string) (HostDTO, error) { return h.St.Duplicate(id) }
 
 type KnownHost struct {
 	HostPort  string `json:"hostPort"`

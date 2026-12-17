@@ -37,7 +37,7 @@ h3.sec{margin:0 0 12px;font-size:11.5px;text-transform:uppercase;letter-spacing:
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:14px;margin-bottom:28px}
 .card{display:flex;align-items:center;gap:13px;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;position:relative;text-align:left;transition:transform .15s,border-color .15s,box-shadow .15s}
 .card:hover{border-color:color-mix(in srgb,var(--c,var(--accent)) 55%,var(--border));transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,0,0,.18)}
-.tile{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c)}
+.tile{width:42px;height:42px;display:grid;place-items:center;flex:none;color:var(--c)}
 .card .t{font-weight:600}.card .s{color:var(--muted);font-size:12px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .info{min-width:0;flex:1}.card .hover{display:none;gap:4px}.card:hover .hover{display:flex}
 .card .hover span{width:28px;height:28px;border-radius:7px;background:var(--surface3);display:grid;place-items:center;color:var(--muted)}.card .hover span:hover{color:var(--text);background:var(--accent-soft)}
@@ -53,6 +53,10 @@ h3.sec{margin:0 0 12px;font-size:11.5px;text-transform:uppercase;letter-spacing:
 .seg{display:flex;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:3px}.seg button{flex:1;height:28px;border-radius:6px;color:var(--muted)}.seg button.on{background:var(--surface3);color:var(--text)}
 .hop{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg);margin-bottom:6px}
 .swatches{display:flex;gap:8px}.swatches i{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent}.swatches i.on{border-color:var(--text)}
+.iconpick{display:flex;flex-wrap:wrap;gap:8px}
+.iconopt{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;border:1px solid var(--border);background:var(--bg);color:var(--muted)}
+.iconopt:hover{border-color:color-mix(in srgb,var(--c,var(--accent)) 55%,var(--border));color:var(--text)}
+.iconopt.on{border-color:var(--c,var(--accent));background:color-mix(in srgb,var(--c,var(--accent)) 16%,transparent);color:var(--c,var(--accent))}
 /* terminal */
 .term{display:flex;flex-direction:column;height:100%;background:var(--term)}
 .thead{display:flex;align-items:center;gap:12px;padding:0 14px;height:38px;background:var(--surface);border-bottom:1px solid var(--border)}
@@ -124,6 +128,13 @@ body{-webkit-user-select:none;user-select:none}input,textarea,.xterm,.xterm *,.e
 .schemecard{text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}.schemecard:hover{border-color:var(--accent)}.schemecard.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .prev{border-radius:8px;padding:10px 12px;font:11.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre}
 .gcard{cursor:pointer}
+/* group cards read as containers, not connection targets: colour-coded left edge + a touch darker surface, kept muted (not a bright fill) */
+.gcard{background:var(--surface2);position:relative;overflow:hidden}
+.gcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,var(--accent));opacity:.55}
+.gcard .tile{color:var(--c,var(--accent))}
+.tagrow{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.tagbadge{font-size:10px;line-height:1.6;padding:0 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.tagbadge.more{background:var(--surface3);color:var(--muted)}
 .crumbs{display:flex;align-items:center;gap:6px;margin-bottom:16px;color:var(--muted)}.crumbs button:not(.iconbtn){color:var(--accent)}.crumbs b{color:var(--text)}
 /* stable host/group cards: hover actions overlay instead of reflowing */
 .grid{grid-template-columns:repeat(auto-fill,minmax(310px,1fr))}
@@ -142,6 +153,12 @@ body{-webkit-user-select:none;user-select:none}input,textarea,.xterm,.xterm *,.e
 .card .t{font-size:15px}.card .s{font-size:12.5px;margin-top:3px}
 .card.menu-open{z-index:30}
 .card .hover{right:10px}
+/* group cards are containers, not connection targets: a bit more compact than host cards */
+.gcard{padding:13px 18px;min-height:66px;gap:13px}
+.gcard .tile{width:40px;height:40px}
+/* host cards: one summary line (ssh target + direct/via) instead of two, so the card can be shorter */
+.hostcard{padding:14px 18px;min-height:72px;gap:13px}
+.hostcard .tile{width:44px;height:44px}
 .qbtn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--muted);background:transparent}.qbtn:hover,.qbtn.on{background:var(--accent-soft);color:var(--accent)}
 .cmenu{position:absolute;right:8px;top:calc(50% + 22px);z-index:31;min-width:210px;background:var(--surface);border:1px solid var(--border);border-radius:11px;box-shadow:var(--shadow);padding:5px}
 .cmenu button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:7px;text-align:left}.cmenu button:hover{background:var(--accent-soft)}.cmenu button.danger{color:var(--err)}
@@ -164,7 +181,6 @@ body{-webkit-user-select:none;user-select:none}input,textarea,.xterm,.xterm *,.e
 /* hover: soft shadow instead of a bright border */
 .card:hover{border-color:var(--border);transform:none;box-shadow:0 10px 28px rgba(0,0,0,.65)}
 :root[data-theme=light] .card:hover{box-shadow:0 10px 26px rgba(25,35,70,.32)}
-.card .s2{margin-top:1px;color:color-mix(in srgb,var(--muted) 85%,transparent)}
 
 /* drop target: overlay ABOVE the header row and file rows instead of tinting the pane behind them */
 .pane{position:relative}

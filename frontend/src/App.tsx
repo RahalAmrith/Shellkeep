@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Server, KeyRound, Network, Code2, FolderOpen, ShieldCheck, History, Search, Plus, X, ChevronsLeft, Sun, Moon, Cloud, Monitor, Laptop, Cpu, Terminal as TermIcon, Trash2, Pencil, RefreshCw, CheckCircle2, AlertTriangle, Settings as SettingsIcon, MoreHorizontal, Copy, Lock, Columns2, Rows2, SquareTerminal as Terminal2, Folder, ChevronRight, FolderPlus, Download, Boxes } from "lucide-react";
+import { Server, KeyRound, Network, Code2, FolderOpen, ShieldCheck, History, Search, Plus, X, ChevronsLeft, Sun, Moon, Terminal as TermIcon, Trash2, Pencil, RefreshCw, CheckCircle2, AlertTriangle, Settings as SettingsIcon, MoreHorizontal, Copy, Lock, Columns2, Rows2, SquareTerminal as Terminal2, Folder, ChevronRight, FolderPlus, Download, Boxes } from "lucide-react";
 import { api, errMsg, type Host, type AzStatus, type KnownHost, type Group } from "./api";
 import { COLORS } from "./consts";
 import { pathOf, pathName, descendants, hostsIn, effectiveGroupJump } from "./groupUtil";
@@ -18,13 +18,12 @@ import { HistoryPage } from "./History";
 import { SettingsPage } from "./Settings";
 import { JumpEditor } from "./JumpEditor";
 import { Modal } from "./Modal";
+import { hostIcon } from "./hostIcons";
 
 type Tab = { id: string; kind: "vault" | "terminal" | "sftp" | "kube"; hostId?: string; term?: TermTabState };
 const NAV = [["Hosts", Server, true], ["Accounts", KeyRound, true], ["Known Hosts", ShieldCheck, true], ["Port Forwarding", Network, true], ["Snippets", Code2, true], ["History", History, true], ["Settings", SettingsIcon, true]] as const;
-const osIcon = (os: string) => (os === "windows" ? Monitor : os === "macos" ? Laptop : os === "rhel" ? Cpu : Cloud);
-
 function HostCard({ h, hosts, groups, open, edit, changed }: { h: Host; hosts: Host[]; groups: Group[]; open: (h: Host, k: "terminal" | "sftp" | "kube") => void; edit: (h: Host) => void; changed: () => void }) {
-  const I = osIcon(h.os); const [menu, setMenu] = useState(false); const [askDel, setAskDel] = useState(false); const [err, setErr] = useState(""); const [copied, setCopied] = useState(false);
+  const I = hostIcon(h.icon); const [menu, setMenu] = useState(false); const [askDel, setAskDel] = useState(false); const [err, setErr] = useState(""); const [copied, setCopied] = useState(false);
   const chain = h.jumpMode === "inherit" ? effectiveGroupJump(groups, h.groupId) : h.jumpMode === "direct" ? [] : h.jump;
   const via = chain.map((id) => hosts.find((x) => x.id === id)?.label ?? "?").join(" → ");
   const hop = (x: Host | undefined) => (x ? `${x.user ? x.user + "@" : ""}${x.addr}${x.port !== 22 ? ":" + x.port : ""}` : "");
@@ -34,7 +33,8 @@ function HostCard({ h, hosts, groups, open, edit, changed }: { h: Host; hosts: H
   return (<>
     <div className={"card hostcard" + (menu ? " menu-open" : "")} style={{ ["--c" as string]: h.color }} onDoubleClick={() => open(h, "terminal")} onContextMenu={(e) => { e.preventDefault(); setMenu(true); }} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && open(h, "terminal")}>
       <div className="tile"><I size={22} /></div>
-      <div className="info"><div className="t" title={h.label}>{h.label}</div><div className="s" title={`ssh ${h.user ? h.user + "@" : ""}${h.addr}:${h.port}`}>ssh · {h.user ? h.user + "@" : ""}{h.addr}{h.port !== 22 ? ":" + h.port : ""}</div><div className="s s2" title={via || "Direct connection"}>{via ? "via " + via : "direct"}</div></div>
+      <div className="info"><div className="t" title={h.label}>{h.label}</div><div className="s" title={`ssh ${h.user ? h.user + "@" : ""}${h.addr}:${h.port} · ${via || "direct connection"}`}>ssh · {h.user ? h.user + "@" : ""}{h.addr}{h.port !== 22 ? ":" + h.port : ""} · {via ? "via " + via : "direct"}</div>
+        {h.tags.length > 0 && <div className="tagrow" title={h.tags.join(", ")}>{h.tags.slice(0, 4).map((t) => <span key={t} className="tagbadge">#{t}</span>)}{h.tags.length > 4 && <span className="tagbadge more">+{h.tags.length - 4}</span>}</div>}</div>
       <div className="hover" onDoubleClick={stop} onMouseDown={stop}>
         <button className="qbtn" title="Open terminal" onClick={run(() => open(h, "terminal"))}><TermIcon size={15} /></button>
         <button className="qbtn" title="Open SFTP" onClick={run(() => open(h, "sftp"))}><FolderOpen size={15} /></button>
@@ -190,6 +190,13 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
       return ts.filter((x) => x.id !== m.from).map((x) => (x.id === m.to ? { ...x, term: { ...to.term!, tree: mergeTrees(to.term!.tree, from.term!.tree, dir), active: from.term!.active, bcast: false } } : x)); });
     setActive(m.to);
   };
+
+  // ---- right-click a terminal tab to duplicate it: a fresh session to the same host ----
+  const [tabMenu, setTabMenu] = useState<null | { id: string; x: number; y: number }>(null);
+  const duplicateTab = (id: string) => {
+    const t = tabs.find((x) => x.id === id); if (!t?.term) return;
+    const h = getSession(t.term.active)?.host; if (h) open(h, "terminal");
+  };
   return (<div className="app">
     <nav className={"sidebar" + (collapsed ? " collapsed" : "")}>
       <div className="brand"><Logo size={28} />{!collapsed && "Shellkeep"}</div>
@@ -201,7 +208,7 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
     </nav>
     <div className="main">
       <div className="tabbar">
-        {tabs.map((t) => <div key={t.id} data-tabid={t.id} className={"tab" + (t.id === active ? " active" : "") + (drag?.over === t.id ? " droptab" : "") + (drag?.id === t.id ? " dragging" : "")} style={{ ["--c" as string]: tabColor(t) }} onMouseDown={(e) => tabDown(e, t)} onClick={() => !suppressClick.current && setActive(t.id)}>
+        {tabs.map((t) => <div key={t.id} data-tabid={t.id} className={"tab" + (t.id === active ? " active" : "") + (drag?.over === t.id ? " droptab" : "") + (drag?.id === t.id ? " dragging" : "")} style={{ ["--c" as string]: tabColor(t) }} onMouseDown={(e) => tabDown(e, t)} onClick={() => !suppressClick.current && setActive(t.id)} onContextMenu={(e) => { if (t.kind !== "terminal") return; e.preventDefault(); setTabMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
           {t.kind === "vault" ? <Server size={14} /> : t.kind === "kube" ? <Boxes size={14} /> : <span className="dot" style={{ background: tabColor(t) }} />}
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tabTitle(t)}</span>
           {t.kind !== "vault" && <span className="x" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); close(t.id); }}><X size={12} /></span>}</div>)}
@@ -217,9 +224,12 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
           {t.kind === "terminal" && t.term ? <TermTab state={t.term} setState={setTerm(t.id)} hosts={hosts} theme={theme} visible={t.id === active} openSftp={(x) => open(x, "sftp")} openKube={(x) => open(x, "kube")} editHost={(x) => setEditing(x)} />
             : t.kind === "kube" && h ? <KubeView host={h} editHost={() => setEditing(h)} visible={t.id === active} />
             : h ? <SftpView host={h} editHost={() => setEditing(h)} /> : null}</div>; })}
-        {cur.kind === "vault" && (nav === "Hosts" ? <Vault hosts={hosts} groups={groups} loaded={loaded} changed={reload} open={open} edit={setEditing} add={(g) => { setNewInGroup(g); setEditing(null); }} addGroup={(p) => { setNewGroupParent(p); setEditGroup(null); }} editGroup={setEditGroup} />
-          : nav === "History" ? <HistoryPage hosts={hosts} open={open} /> : nav === "Settings" ? <SettingsPage theme={theme} onLock={onLock} refreshVault={refreshVault} /> : nav === "Accounts" ? <Accounts az={az} refresh={refreshAz} /> : nav === "Known Hosts" ? <Known /> : nav === "Snippets" ? <SnippetsPage /> : nav === "Port Forwarding" ? <ForwardsPage hosts={hosts} />
-          : <div className="center"><div className="empty"><b style={{ color: "var(--text)", fontSize: 15 }}>{nav}</b><br />Not implemented yet.</div></div>)}
+        {/* keep mounted across tab switches so e.g. the Vault's current group/search survives switching to a terminal tab and back */}
+        <div style={{ display: cur.kind === "vault" ? "block" : "none", height: "100%" }}>
+          {nav === "Hosts" ? <Vault hosts={hosts} groups={groups} loaded={loaded} changed={reload} open={open} edit={setEditing} add={(g) => { setNewInGroup(g); setEditing(null); }} addGroup={(p) => { setNewGroupParent(p); setEditGroup(null); }} editGroup={setEditGroup} />
+            : nav === "History" ? <HistoryPage hosts={hosts} open={open} /> : nav === "Settings" ? <SettingsPage theme={theme} onLock={onLock} refreshVault={refreshVault} /> : nav === "Accounts" ? <Accounts az={az} refresh={refreshAz} /> : nav === "Known Hosts" ? <Known /> : nav === "Snippets" ? <SnippetsPage /> : nav === "Port Forwarding" ? <ForwardsPage hosts={hosts} />
+            : <div className="center"><div className="empty"><b style={{ color: "var(--text)", fontSize: 15 }}>{nav}</b><br />Not implemented yet.</div></div>}
+        </div>
         {editGroup !== undefined && <GroupEditor g={editGroup} parentDefault={newGroupParent} groups={groups} hosts={hosts} done={() => { setEditGroup(undefined); reload(); }} close={() => setEditGroup(undefined)} />}
         {editing !== undefined && <Editor key={editing?.id ?? "new"} host={editing} hosts={hosts} groups={groups} defaultGroup={newInGroup} az={az} done={() => { setEditing(undefined); reload(); }} close={() => setEditing(undefined)} />}
       </div>
@@ -228,6 +238,8 @@ export default function App({ unlockTick, onLock, refreshVault }: { unlockTick: 
     {mergeAsk && <><div style={{ position: "fixed", inset: 0, zIndex: 60 }} onClick={() => setMergeAsk(null)} /><div className="cmenu" style={{ position: "fixed", left: Math.min(mergeAsk.x, window.innerWidth - 220), top: mergeAsk.y + 8, zIndex: 61 }}>
       <div style={{ padding: "4px 10px 6px", color: "var(--muted)", fontSize: 11.5 }}>Merge “{tabTitle(tabs.find((x) => x.id === mergeAsk.from)!)}” into “{tabTitle(tabs.find((x) => x.id === mergeAsk.to)!)}”</div>
       <button onClick={() => merge("h")}><Columns2 size={14} /> Split right</button><button onClick={() => merge("v")}><Rows2 size={14} /> Split below</button></div></>}
+    {tabMenu && <><div style={{ position: "fixed", inset: 0, zIndex: 60 }} onClick={() => setTabMenu(null)} /><div className="cmenu" style={{ position: "fixed", left: Math.min(tabMenu.x, window.innerWidth - 200), top: tabMenu.y + 4, zIndex: 61 }}>
+      <button onClick={() => { duplicateTab(tabMenu.id); setTabMenu(null); }}><Copy size={14} /> Duplicate tab</button></div></>}
     <div className="statusbar"><span><span className="sdot" style={az?.found && !az.code ? {} : { background: "var(--muted)" }} />Azure CLI: {az === null ? "checking…" : az.found && !az.code ? "ready" : az.code || "unavailable"}</span><span>{hosts.length} hosts</span><span>{sessions} open session{sessions === 1 ? "" : "s"}</span></div>
   </div>);
 }

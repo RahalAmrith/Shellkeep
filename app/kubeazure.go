@@ -221,6 +221,7 @@ func execCredentialDiagnostic(parent context.Context, cfg *rest.Config) string {
 			cmd.Env = append(cmd.Env, e.Name+"="+e.Value)
 		}
 	}
+	hideWindow(cmd)
 	var out, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &se
 	if err := cmd.Run(); err == nil {
@@ -297,6 +298,7 @@ func azureConvertKubeconfig(parent context.Context, kubeloginPath, kubeconfigPat
 	ctx, cancel := context.WithTimeout(parent, azCmdTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, kubeloginPath, "convert-kubeconfig", "-l", "azurecli", "--kubeconfig", kubeconfigPath)
+	hideWindow(cmd)
 	var se bytes.Buffer
 	cmd.Stderr = &se
 	if err := cmd.Run(); err != nil {
@@ -856,6 +858,7 @@ func runLocalKubectl(parent context.Context, kubectlPath, kubeconfigPath string,
 	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, kubectlPath, append([]string{"--kubeconfig", kubeconfigPath}, args...)...)
+	hideWindow(cmd)
 	var out, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &se
 	if err := cmd.Run(); err != nil {

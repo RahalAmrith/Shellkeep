@@ -49,6 +49,7 @@ type HostDTO struct {
 	KeyMode    string   `json:"keyMode"` // path | paste — only meaningful when Auth=="key"
 	Color      string   `json:"color"`
 	OS         string   `json:"os"`
+	Icon       string   `json:"icon"` // server | database | web | cache | jump | cloud | container | desktop | network | storage
 	Tags       []string `json:"tags"`
 	Jump       []string `json:"jump"` // host ids, in order (used when JumpMode=custom)
 	GroupID    string   `json:"groupId"`
@@ -103,7 +104,7 @@ func (s *Store) scan(r interface{ Scan(...any) error }) (HostDTO, error) {
 	var h HostDTO
 	var tags, jump string
 	var sec, kd []byte
-	err := r.Scan(&h.ID, &h.Label, &h.Addr, &h.Port, &h.User, &h.Auth, &h.KeyPath, &h.KeyMode, &h.Color, &h.OS, &tags, &jump, &sec, &kd, &h.LastUsed, &h.GroupID, &h.JumpMode)
+	err := r.Scan(&h.ID, &h.Label, &h.Addr, &h.Port, &h.User, &h.Auth, &h.KeyPath, &h.KeyMode, &h.Color, &h.OS, &h.Icon, &tags, &jump, &sec, &kd, &h.LastUsed, &h.GroupID, &h.JumpMode)
 	json.Unmarshal([]byte(tags), &h.Tags)
 	json.Unmarshal([]byte(jump), &h.Jump)
 	if h.Tags == nil {
@@ -120,10 +121,20 @@ func (s *Store) scan(r interface{ Scan(...any) error }) (HostDTO, error) {
 	if h.KeyMode == "" {
 		h.KeyMode = "path"
 	}
+	if !validHostIcons[h.Icon] {
+		h.Icon = "server"
+	}
 	return h, err
 }
 
-const cols = `id,label,addr,port,user,auth,key_path,key_mode,color,os,tags,jump,secret,key_data,last_used,group_id,jump_mode`
+// validHostIcons are the icon keys the frontend offers a picker for; anything else (empty, or from an
+// older/foreign vault snapshot) falls back to "server".
+var validHostIcons = map[string]bool{
+	"server": true, "database": true, "web": true, "cache": true, "jump": true,
+	"cloud": true, "container": true, "desktop": true, "network": true, "storage": true,
+}
+
+const cols = `id,label,addr,port,user,auth,key_path,key_mode,color,os,icon,tags,jump,secret,key_data,last_used,group_id,jump_mode`
 
 func (s *Store) List() ([]HostDTO, error) {
 	rows, err := s.DB().Query(`SELECT ` + cols + ` FROM hosts ORDER BY label COLLATE NOCASE`)
@@ -241,6 +252,9 @@ func (s *Store) Save(in HostInput) (HostDTO, error) {
 	if h.Color == "" {
 		h.Color = "#5b8cff"
 	}
+	if !validHostIcons[h.Icon] {
+		h.Icon = "server"
+	}
 	switch h.JumpMode {
 	case "custom", "direct", "inherit":
 	default:
@@ -256,14 +270,14 @@ func (s *Store) Save(in HostInput) (HostDTO, error) {
 	tags, _ := json.Marshal(h.Tags)
 	jump, _ := json.Marshal(h.Jump)
 	if isNew {
-		_, err := s.DB().Exec(`INSERT INTO hosts(id,label,addr,port,user,auth,key_path,key_mode,color,os,tags,jump,created,group_id,jump_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			h.ID, h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.KeyMode, h.Color, h.OS, string(tags), string(jump), time.Now().UnixMilli(), h.GroupID, h.JumpMode)
+		_, err := s.DB().Exec(`INSERT INTO hosts(id,label,addr,port,user,auth,key_path,key_mode,color,os,icon,tags,jump,created,group_id,jump_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			h.ID, h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.KeyMode, h.Color, h.OS, h.Icon, string(tags), string(jump), time.Now().UnixMilli(), h.GroupID, h.JumpMode)
 		if err != nil {
 			return h, err
 		}
 	} else {
-		_, err := s.DB().Exec(`UPDATE hosts SET label=?,addr=?,port=?,user=?,auth=?,key_path=?,key_mode=?,color=?,os=?,tags=?,jump=?,group_id=?,jump_mode=? WHERE id=?`,
-			h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.KeyMode, h.Color, h.OS, string(tags), string(jump), h.GroupID, h.JumpMode, h.ID)
+		_, err := s.DB().Exec(`UPDATE hosts SET label=?,addr=?,port=?,user=?,auth=?,key_path=?,key_mode=?,color=?,os=?,icon=?,tags=?,jump=?,group_id=?,jump_mode=? WHERE id=?`,
+			h.Label, h.Addr, h.Port, h.User, h.Auth, h.KeyPath, h.KeyMode, h.Color, h.OS, h.Icon, string(tags), string(jump), h.GroupID, h.JumpMode, h.ID)
 		if err != nil {
 			return h, err
 		}

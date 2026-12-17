@@ -5,11 +5,12 @@ import { api, errMsg, type Host, type AzStatus, type Group } from "./api";
 import { JumpEditor } from "./JumpEditor";
 import { pathName, effectiveGroupJump } from "./groupUtil";
 import { COLORS } from "./consts";
+import { HOST_ICON_LIST, HOST_ICONS } from "./hostIcons";
 
 const AUTHS: [Host["auth"], string][] = [["password", "Password"], ["key", "Key file"], ["agent", "SSH agent"], ["entra", "Azure CLI"]];
 
 export function Editor({ host, hosts, groups, defaultGroup, az, done, close }: { host: Host | null; hosts: Host[]; groups: Group[]; defaultGroup?: string; az: AzStatus | null; done: () => void; close: () => void }) {
-  const [f, setF] = useState<Host & { secret: string; keyData: string }>({ id: host?.id ?? "", label: host?.label ?? "", addr: host?.addr ?? "", port: host?.port ?? 22, user: host?.user ?? "", auth: host?.auth ?? "password", keyPath: host?.keyPath ?? "~/.ssh/id_ed25519", keyMode: host?.keyMode ?? "path", color: host?.color ?? COLORS[0], os: host?.os ?? "linux", tags: host?.tags ?? [], jump: host?.jump ?? [], groupId: host?.groupId ?? defaultGroup ?? "", jumpMode: host?.jumpMode ?? (defaultGroup ? "inherit" : "custom"), hasSecret: host?.hasSecret ?? false, hasKeyData: host?.hasKeyData ?? false, lastUsed: 0, secret: "", keyData: "" });
+  const [f, setF] = useState<Host & { secret: string; keyData: string }>({ id: host?.id ?? "", label: host?.label ?? "", addr: host?.addr ?? "", port: host?.port ?? 22, user: host?.user ?? "", auth: host?.auth ?? "password", keyPath: host?.keyPath ?? "~/.ssh/id_ed25519", keyMode: host?.keyMode ?? "path", color: host?.color ?? COLORS[0], os: host?.os ?? "linux", icon: host?.icon ?? "server", tags: host?.tags ?? [], jump: host?.jump ?? [], groupId: host?.groupId ?? defaultGroup ?? "", jumpMode: host?.jumpMode ?? (defaultGroup ? "inherit" : "custom"), hasSecret: host?.hasSecret ?? false, hasKeyData: host?.hasKeyData ?? false, lastUsed: 0, secret: "", keyData: "" });
   const [tags, setTags] = useState((host?.tags ?? []).join(", "));
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const up = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -37,6 +38,7 @@ export function Editor({ host, hosts, groups, defaultGroup, az, done, close }: {
         <div className="field"><label>Username {f.auth === "entra" && <span style={{ color: "var(--muted)" }}>(optional — taken from the Azure certificate)</span>}</label><input className="input" value={f.user} onChange={(e) => up("user", e.target.value)} /></div>
         <div className="field"><label>Tags (comma separated)</label><input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="prod, db" /></div>
         <div className="field"><label>Colour</label><div className="swatches">{COLORS.map((c) => <i key={c} className={c === f.color ? "on" : ""} style={{ background: c }} onClick={() => up("color", c)} />)}</div></div>
+        <div className="field"><label>Icon</label><div className="iconpick">{HOST_ICON_LIST.map(({ key, label }) => { const I = HOST_ICONS[key]; return <button type="button" key={key} className={"iconopt" + (f.icon === key ? " on" : "")} title={label} style={{ ["--c" as string]: f.color }} onClick={() => up("icon", key)}><I size={18} /></button>; })}</div></div>
 
         <h3 className="sec" style={{ marginTop: 22 }}>Authentication</h3>
         <div className="field"><div className="seg">{AUTHS.map(([k, n]) => <button key={k} className={f.auth === k ? "on" : ""} onClick={() => up("auth", k)}>{n}</button>)}</div></div>

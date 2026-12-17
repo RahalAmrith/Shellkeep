@@ -1,7 +1,7 @@
 import { Call, Stream, JSONStream, Events } from "@wailsio/runtime";
 export { Events };
 
-export type Host = { id: string; label: string; addr: string; port: number; user: string; auth: "password" | "key" | "agent" | "entra"; keyPath: string; keyMode: "path" | "paste"; color: string; os: string; tags: string[]; jump: string[]; hasSecret: boolean; hasKeyData: boolean; lastUsed: number; groupId: string; jumpMode: "custom" | "direct" | "inherit" };
+export type Host = { id: string; label: string; addr: string; port: number; user: string; auth: "password" | "key" | "agent" | "entra"; keyPath: string; keyMode: "path" | "paste"; color: string; os: string; icon: string; tags: string[]; jump: string[]; hasSecret: boolean; hasKeyData: boolean; lastUsed: number; groupId: string; jumpMode: "custom" | "direct" | "inherit" };
 export type HostInput = Host & { secret: string; keyData: string };
 export type Entry = { name: string; size: number; mode: string; modTime: number; isDir: boolean; isLink: boolean };
 export type Prompt = { id: string; kind: "hostkey" | "hostkey-changed" | "password" | "passphrase"; host: string; keyType?: string; fp?: string; oldFp?: string; text?: string };
