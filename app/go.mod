@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/pkg/sftp v1.13.13
 	github.com/wailsapp/wails/v3 v3.1.0
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
 	k8s.io/client-go v0.37.4
